@@ -2,6 +2,7 @@ const { randomBytes } = require('crypto');
 const rateLimit = require('express-rate-limit');
 const fs = require('fs');
 const path = require('path');
+const lists = require('./public/list-config');
 
 const API = 'https://discord.com/api/v10';
 const BADGE_CONFIG_PATH = path.join(__dirname, 'badges.json');
@@ -293,6 +294,7 @@ module.exports = function registerDiscord(app, pool) {
         percentage,
         videoUrl,
         enjoymentRating = null,
+        listType = 'primary',
         isUpdate = false,
     }) => {
         if (!cfg().botToken) {
@@ -301,7 +303,7 @@ module.exports = function registerDiscord(app, pool) {
         }
 
         const uniqueDiscordIds = [...new Set(discordIds.map(String).filter(Boolean))];
-        const title = isUpdate ? 'Updated WBDL record submission' : 'New WBDL record submission';
+        const title = `${isUpdate ? 'Updated' : 'New'} ${lists.get(listType).shortName} record submission`;
         const placement = Number.isFinite(Number(position)) ? ` (#${Number(position)})` : '';
         const enjoymentLine = enjoymentRating == null ? '' : `
 **Enjoyment:** ${Number(enjoymentRating)}/10`;
@@ -330,6 +332,7 @@ module.exports = function registerDiscord(app, pool) {
         levelId,
         position,
         videoUrl,
+        listType = 'primary',
     }) => {
         if (!cfg().botToken) {
             console.warn('Discord verification notification skipped: bot token is not configured.');
@@ -340,7 +343,7 @@ module.exports = function registerDiscord(app, pool) {
         const placement = Number.isFinite(Number(position)) ? `#${Number(position)}` : 'Unknown';
 
         for (const discordId of uniqueDiscordIds) {
-            const content = `<@${discordId}> **New WBDL verification submission**
+            const content = `<@${discordId}> **New ${lists.get(listType).shortName} verification submission**
 **Player:** ${escapeDiscordText(submitterName)}
 **Level:** ${escapeDiscordText(levelName)} by ${escapeDiscordText(levelAuthor)}
 **Placement opinion:** ${placement}

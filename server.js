@@ -4599,6 +4599,10 @@ app.post('/api/admin/approve-verification', isAdmin, async (req, res) => {
         });
 
         await client.query('COMMIT');
+        if (listType === 'challenge' && req.body.level) {
+            const msg = `**${demon.name}** has been placed at **#${demon.position}** with a list requirement of **${req.body.level.requirement}%**.`;
+            await sendDiscordNotification(msg, listType);
+        }
 
         const sync = await syncLeaderboardTopOne(listType);
         for (const affectedId of new Set([Number(userId), ...(sync.changedUserIds || []).map(Number)])) {
