@@ -19,6 +19,98 @@ require('dotenv').config();
 const app = express();
 const lists = require('./public/list-config');
 const { sendListPage, htmlFiles } = require('./list-pages');
+const skillsets = (() => {
+    const descriptions = {
+        cube: 'This level has cube sections that make up a large portion of its difficulty.',
+        ship: 'This level has ship sections that make up a large portion of its difficulty.',
+        ball: 'This level has ball sections that make up a large portion of its difficulty.',
+        ufo: 'This level has UFO sections that make up a large portion of its difficulty.',
+        wave: 'This level has wave sections that make up a large portion of its difficulty.',
+        robot: 'This level has robot sections that make up a large portion of its difficulty.',
+        spider: 'This level has spider sections that make up a large portion of its difficulty.',
+        swing: 'This level has swing sections that make up a large portion of its difficulty.',
+        'nerve-control': 'This level tests your consistency and ability to handle stress near the end of the level.',
+        memory: 'This level requires remembering a complex path to complete, usually with several fakes, potential routes, and/or visual obscurity.',
+        learny: 'This level needs a significant time investment in order to understand its complex/unintuitive gameplay.',
+        duals: 'This level has duals that make up a large portion of its difficulty. Generally refers to asymmetrical duals.',
+        chokepoints: 'This level contains parts with very condensed difficulty in relation to the rest of the level.',
+        'high-cps': 'This level has several sections that require very fast (usually controlled) inputs.',
+        timings: 'This level tests your ability to perform many very precise inputs.',
+        flow: 'This level has many dynamic gameplay transitions throughout the level, forming a "smooth" and "flowy" type of gameplay.',
+        overall: 'This level has no specific skillset it tests, instead drawing on multiple skillsets in smaller proportion for its difficulty.',
+        gimmicky: 'This level primarily focuses on developing an experimental, unorthodox gameplay type.',
+        'fast-paced': 'This level has fast-moving sections (3x or 4x speed) for the majority of the level.',
+        'slow-paced': 'This level has slower-moving sections for a large part of the level.',
+        long: 'This level is long in length (1–1:59 minutes).',
+        medium: 'This level is medium in length (30–59 seconds).',
+        xl: 'This level is extra long in length (2–2:59 minutes).',
+        xxl: 'This level is above 3 minutes in length.',
+        circles: 'This level features Nine Circles-style wave gameplay.',
+        clicksync: 'This level has inputs that closely follow the rhythm and sounds of the music.',
+        unbalanced: 'This level has a large difference in difficulty between its easier and harder sections.'
+    };
+    const definitions = [
+        ['wave', 'Wave', 'Gamemodes'], ['medium', 'Medium', 'Length'],
+        ['long', 'Long', 'Length'], ['xl', 'XL', 'Length'], ['xxl', 'XXL', 'Length'],
+        ['circles', 'Circles', 'Gameplay'], ['clicksync', 'Clicksync', 'Gameplay'],
+        ['fast-paced', 'Fast-Paced', 'Gameplay'], ['timings', 'Timings', 'Gameplay'],
+        ['chokepoints', 'Chokepoints', 'Gameplay'], ['unbalanced', 'Unbalanced', 'Gameplay'],
+        ['learny', 'Learny', 'Gameplay'], ['memory', 'Memory', 'Gameplay'],
+        ['high-cps', 'High CPS', 'Gameplay'], ['gimmicky', 'Gimmicky', 'Gameplay'],
+        ['flow', 'Flow', 'Gameplay'], ['slow-paced', 'Slow-Paced', 'Gameplay'],
+        ['nerve-control', 'Nerve Control', 'Gameplay'], ['cube', 'Cube', 'Gamemodes'],
+        ['ship', 'Ship', 'Gamemodes'], ['ball', 'Ball', 'Gamemodes'], ['ufo', 'UFO', 'Gamemodes'],
+        ['robot', 'Robot', 'Gamemodes'], ['spider', 'Spider', 'Gamemodes'], ['duals', 'Duals', 'Gamemodes'],
+        ['swing', 'Swing', 'Gamemodes'], ['overall', 'Overall', 'Gameplay']
+    ].map(([id, label, group]) => ({ id, label, group, description: descriptions[id] }));
+    const allowed = new Set(definitions.map(tag => tag.id));
+    const lengths = new Set(['medium', 'long', 'xl', 'xxl']);
+
+    function normalize(values) {
+        if (!Array.isArray(values) || values.length > definitions.length
+            || values.some(id => typeof id !== 'string' || !allowed.has(id))) {
+            throw new Error('Choose skill sets from the available options.');
+        }
+        const selected = new Set(values);
+        if ([...selected].filter(id => lengths.has(id)).length > 1) throw new Error('Choose at most one length tag.');
+        if (selected.has('fast-paced') && selected.has('slow-paced')) throw new Error('Choose either Fast-Paced or Slow-Paced.');
+        return definitions.filter(tag => selected.has(tag.id)).map(tag => tag.id);
+    }
+
+    function summarize(records, viewerId = null) {
+        const latest = new Map();
+        for (const record of records) {
+            if (record.status !== 'accepted' || record.voter_banned || record.voter_disabled) continue;
+            const userId = Number(record.user_id);
+            if (!Number.isInteger(userId) || userId < 1) continue;
+            const previous = latest.get(userId);
+            if (!previous || Number(record.id) > Number(previous.id)) latest.set(userId, record);
+        }
+        const counts = new Map(definitions.map(tag => [tag.id, 0]));
+        let voters = 0;
+        for (const record of latest.values()) {
+            const ballot = [...new Set((Array.isArray(record.skillsets) ? record.skillsets : []).filter(id => allowed.has(id)))];
+            if (!ballot.length) continue;
+            voters += 1;
+            for (const id of ballot) counts.set(id, counts.get(id) + 1);
+        }
+        const tags = definitions.map((tag, index) => ({
+            ...tag, votes: counts.get(tag.id),
+            percentage: voters ? Math.round(100 * counts.get(tag.id) / voters) : 0,
+            common: voters > 0 && counts.get(tag.id) * 2 >= voters,
+            order: index
+        })).filter(tag => tag.votes > 0).sort((a, b) => b.votes - a.votes || a.order - b.order);
+        const common = tags.filter(tag => tag.common && tag.group !== 'Length');
+        const lengthTags = tags.filter(tag => tag.group === 'Length');
+        // A tied length vote does not assign two conflicting length tags.
+        if (lengthTags[0]?.common && (!lengthTags[1] || lengthTags[0].votes > lengthTags[1].votes)) common.push(lengthTags[0]);
+        common.sort((a, b) => b.votes - a.votes || a.order - b.order);
+        const mine = latest.get(Number(viewerId));
+        return { voters, tags, common, canVote: Boolean(mine), myVotes: mine ? mine.skillsets || [] : [], loggedIn: Boolean(viewerId) };
+    }
+
+    return { definitions, normalize, summarize };
+})();
 app.use(cors({
     origin: ['https://webdemonlist.org', 'https://impossible.webdemonlist.org', 'https://challenge.webdemonlist.org'],
     credentials: true
@@ -1413,23 +1505,55 @@ async function syncLeaderboardTopOne(list, db = pool) {
     return { changedUserIds: [] };
 }
 
-async function recordTopOne(db = pool) {
+let leaderboardTopOneSchemaReady = null;
+
+function ensureLeaderboardTopOneSchema() {
+    if (!leaderboardTopOneSchemaReady) {
+        leaderboardTopOneSchemaReady = pool.query(`
+            CREATE TABLE IF NOT EXISTS leaderboard_top_one_days (
+                user_id INTEGER NOT NULL,
+                list_type TEXT NOT NULL CHECK (list_type IN ('primary', 'impossible', 'challenge')),
+                days INTEGER NOT NULL DEFAULT 0 CHECK (days >= 0),
+                last_recorded_date DATE NOT NULL,
+                PRIMARY KEY (user_id, list_type)
+            )
+        `).catch(err => {
+            leaderboardTopOneSchemaReady = null;
+            throw err;
+        });
+    }
+    return leaderboardTopOneSchemaReady;
+}
+
+async function recordTopOne(list = 'primary', db = pool) {
+    await ensureLeaderboardTopOneSchema();
     const client = db === pool ? await pool.connect() : db;
     const ownsClient = client !== db;
     try {
         if (ownsClient) await client.query('BEGIN');
-        await client.query(`SELECT pg_advisory_xact_lock(hashtext('wbdl_top1_daily_days'))`);
-        const currentLeaderId = await getCurrentLeaderboardLeader(client, 'primary');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`wbdl_top1_daily_days:${list}`]);
+        const currentLeaderId = await getCurrentLeaderboardLeader(client, list);
         if (!currentLeaderId) {
             if (ownsClient) await client.query('COMMIT');
             return null;
         }
         const result = await client.query(`
-            UPDATE users
-            SET top_1_days = COALESCE(top_1_days, 0) + 1
+            INSERT INTO leaderboard_top_one_days (user_id, list_type, days, last_recorded_date)
+            SELECT id, $2,
+                   CASE WHEN $2 = 'primary' THEN COALESCE(top_1_days, 0) ELSE 0 END + 1,
+                   (NOW() AT TIME ZONE 'UTC')::date
+            FROM users
             WHERE id = $1
-            RETURNING id, top_1_days
-        `, [currentLeaderId]);
+            ON CONFLICT (user_id, list_type) DO UPDATE
+            SET days = leaderboard_top_one_days.days + CASE
+                    WHEN leaderboard_top_one_days.last_recorded_date = EXCLUDED.last_recorded_date THEN 0 ELSE 1 END,
+                last_recorded_date = EXCLUDED.last_recorded_date
+            RETURNING user_id AS id, list_type, days AS top_1_days
+        `, [currentLeaderId, list]);
+        if (list === 'primary' && result.rows[0]) {
+            await client.query('UPDATE users SET top_1_days = $2 WHERE id = $1',
+                [currentLeaderId, result.rows[0].top_1_days]);
+        }
         if (ownsClient) await client.query('COMMIT');
         return result.rows[0] || null;
     } catch (err) {
@@ -1441,6 +1565,7 @@ async function recordTopOne(db = pool) {
 }
 
 async function getBadgeMetrics(userId, list, db = pool) {
+    await ensureLeaderboardTopOneSchema();
     const result = await db.query(`
         SELECT
             (
@@ -1507,9 +1632,12 @@ async function getBadgeMetrics(userId, list, db = pool) {
                   AND (r.accepted_position = 1 OR (r.accepted_position IS NULL AND d.position = 1))
             ) AS completed_top_1,
             (
-                SELECT COALESCE(top_1_days, 0)::int * 86400
-                FROM users
-                WHERE id = $1
+                SELECT COALESCE(
+                    (SELECT days FROM leaderboard_top_one_days WHERE user_id = $1 AND list_type = $2),
+                    CASE WHEN $2 = 'primary' THEN
+                        (SELECT COALESCE(top_1_days, 0) FROM users WHERE id = $1)
+                    ELSE 0 END
+                )::int * 86400
             ) AS top_1_duration_seconds
     `, [userId, list]);
 
@@ -1555,9 +1683,24 @@ function isBadgeGroupAvailableOnList(groupId, list) {
     return list !== 'challenge' || !CHALLENGE_DISABLED_BADGE_GROUPS.has(String(groupId));
 }
 
+function getBadgeListType(group, list) {
+    return group.scope === 'list' ? list : 'global';
+}
+
+function getStoredBadgeListType(badge, group) {
+    const listType = String(badge?.listType || 'primary');
+    if (group.scope === 'list') {
+        // Earlier global verification and leaderboard badges were earned on the Main List.
+        return listType === 'global' ? 'primary' : listType;
+    }
+    return ['primary', 'global'].includes(listType) ? 'global' : null;
+}
+
 async function evaluateUserBadges(userId, list, db = pool) {
     const config = loadBadgeConfig();
-    const metrics = await getBadgeMetrics(userId, 'primary', db);
+    const globalMetrics = await getBadgeMetrics(userId, 'primary', db);
+    const listMetrics = list === 'primary' ? globalMetrics : await getBadgeMetrics(userId, list, db);
+    const groupsById = new Map(config.groups.map(group => [String(group.id), group]));
     const userResult = await db.query(`
         SELECT COALESCE(badges, '[]'::jsonb) AS badges
         FROM users
@@ -1632,17 +1775,18 @@ async function evaluateUserBadges(userId, list, db = pool) {
     for (const badge of storedBadges) {
         const groupId = String(badge?.groupId || '');
         const tierId = Number(badge?.tierId);
-        const listType = String(badge?.listType || 'primary');
-        if (!groupId || !Number.isInteger(tierId)) continue;
-        if (listType !== 'primary' && listType !== 'global') continue;
-        existing.set(`${groupId}:${tierId}:global`, badge);
+        const group = groupsById.get(groupId);
+        if (!group || !Number.isInteger(tierId)) continue;
+        const listType = getStoredBadgeListType(badge, group);
+        if (listType) existing.set(`${groupId}:${tierId}:${listType}`, badge);
     }
 
     for (const group of config.groups) {
         if (!isBadgeGroupAvailableOnList(group.id, list)) continue;
         if (['manual', 'owner_only', 'discord_guild_member'].includes(group?.requirement?.type)) continue;
 
-        const badgeListType = 'global';
+        const badgeListType = getBadgeListType(group, list);
+        const metrics = group.scope === 'list' ? listMetrics : globalMetrics;
         const progress = getBadgeMetricValue(metrics, group.requirement);
         for (const tier of Array.isArray(group.tiers) ? group.tiers : []) {
             const tierId = Number(tier.id);
@@ -1669,7 +1813,11 @@ async function evaluateUserBadges(userId, list, db = pool) {
                       FROM jsonb_array_elements(COALESCE(badges, '[]'::jsonb)) AS stored(entry)
                       WHERE stored.entry->>'groupId' = $3
                         AND stored.entry->>'tierId' = $4
-                        AND COALESCE(stored.entry->>'listType', 'primary') IN ('primary', 'global')
+                        AND (
+                            COALESCE(stored.entry->>'listType', 'primary') = $5
+                            OR ($5 IN ('primary', 'global')
+                                AND COALESCE(stored.entry->>'listType', 'primary') IN ('primary', 'global'))
+                        )
                   )
                 RETURNING badges
             `, [
@@ -1677,6 +1825,7 @@ async function evaluateUserBadges(userId, list, db = pool) {
                 JSON.stringify([badgeEntry]),
                 group.id,
                 String(tierId),
+                badgeListType,
             ]);
 
             if (inserted.rows[0]) {
@@ -1685,8 +1834,8 @@ async function evaluateUserBadges(userId, list, db = pool) {
                     userId,
                     listType: list,
                     type: 'badge_unlocked',
-                    senderName: 'WBDL',
-                    subject: 'New Badge Unlocked!',
+                    senderName: lists.get(list).shortName,
+                    subject: `${lists.get(list).shortName} - New Badge Unlocked!`,
                     body: `You unlocked **${tier.name || `Badge ${tierId}`}**.\n\n${tier.description || ''}`,
                 });
             } else {
@@ -1698,14 +1847,15 @@ async function evaluateUserBadges(userId, list, db = pool) {
                 const match = (Array.isArray(refreshed.rows[0]?.badges) ? refreshed.rows[0].badges : [])
                     .find(entry => String(entry?.groupId) === String(group.id)
                         && Number(entry?.tierId) === tierId
-                        && ['primary', 'global'].includes(String(entry?.listType || 'primary')));
+                        && getStoredBadgeListType(entry, group) === badgeListType);
                 if (match) existing.set(key, match);
             }
         }
     }
 
     return config.groups.map(group => {
-        const badgeListType = 'global';
+        const badgeListType = getBadgeListType(group, list);
+        const metrics = group.scope === 'list' ? listMetrics : globalMetrics;
         const progressValue = getBadgeMetricValue(metrics, group.requirement);
         const tiers = (Array.isArray(group.tiers) ? group.tiers : [])
             .map(tier => {
@@ -1834,9 +1984,6 @@ app.get('/staff', (req, res) => {
 app.get('/about', (req, res) => {
     sendListPage(req, res, 'about.html');
 });
-app.get('/more-lists', (req, res) => {
-    sendListPage(req, res, 'more-lists.html');
-});
 app.get('/forgot-password', (req, res) => {
     sendListPage(req, res, 'forgot-password.html');
 });
@@ -1893,6 +2040,157 @@ app.use(async (req, res, next) => {
     }
 });
 
+function validateSkillsetVotes(req, res, next) {
+    try {
+        req.skillsetVotes = Object.prototype.hasOwnProperty.call(req.body || {}, 'skillsets')
+            ? skillsets.normalize(req.body.skillsets) : null;
+        return next();
+    } catch (err) {
+        return res.status(400).json({ error: err.message });
+    }
+}
+
+async function getLevelSkillsetSummary(db, demonId, list, viewerId) {
+    const result = await db.query(`
+        SELECT r.id, r.user_id, r.status, r.percentage, r.skillsets,
+               COALESCE(u.leaderboard_banned, FALSE) AS voter_banned,
+               COALESCE(u.account_disabled, FALSE) AS voter_disabled
+        FROM records r
+        JOIN demons d ON d.id = r.demon_id
+        JOIN users u ON u.id = r.user_id
+        WHERE r.demon_id = $1 AND r.list_type = $2 AND d.list_type = $2
+          AND r.status = 'accepted'
+        ORDER BY r.id DESC
+    `, [demonId, list]);
+    const voting = skillsets.summarize(result.rows, viewerId);
+    const hasCompletion = result.rows.some(record => Number(record.user_id) === Number(viewerId)
+        && Number(record.percentage) === 100 && !record.voter_banned && !record.voter_disabled);
+    return { ...voting, canVote: voting.canVote && hasCompletion, options: skillsets.definitions };
+}
+
+async function getProfileSkillsetSummary(db, userId, list) {
+    const result = await db.query(`
+        SELECT r.id, r.user_id, r.demon_id, r.status, r.skillsets, d.position,
+               COALESCE(u.leaderboard_banned, FALSE) AS voter_banned,
+               COALESCE(u.account_disabled, FALSE) AS voter_disabled
+        FROM records r
+        JOIN demons d ON d.id = r.demon_id
+        JOIN users u ON u.id = r.user_id
+        WHERE r.status = 'accepted' AND r.list_type = $2 AND d.list_type = $2
+          AND EXISTS (
+              SELECT 1 FROM records own
+              WHERE own.user_id = $1 AND own.demon_id = r.demon_id
+                AND own.status = 'accepted' AND own.percentage = 100
+                AND own.list_type = $2
+          )
+        ORDER BY d.position ASC NULLS LAST, d.id ASC, r.id DESC
+    `, [userId, list]);
+
+    const order = ['cube', 'ship', 'ball', 'ufo', 'wave', 'robot', 'spider',
+        'nerve-control', 'gimmicky', 'memory', 'learny', 'duals', 'fast-paced',
+        'chokepoints', 'high-cps', 'timings', 'overall', 'slow-paced', 'swing',
+        'flow', 'circles', 'clicksync', 'unbalanced'];
+    const definitions = order.map(id => skillsets.definitions.find(tag => tag.id === id)).filter(Boolean);
+    const includedTags = new Set(definitions.map(tag => tag.id));
+    const levels = new Map();
+    for (const record of result.rows) {
+        if (!levels.has(record.demon_id)) levels.set(record.demon_id, []);
+        levels.get(record.demon_id).push(record);
+    }
+    const completedLevels = [...levels.values()].map(records => {
+        const position = Number(records[0].position);
+        return {
+            tags: skillsets.summarize(records).common
+                .filter(tag => includedTags.has(tag.id)).map(tag => tag.id),
+            // Use the same exponential base points as the leaderboard.
+            weight: Number.isFinite(position) && position >= 1
+                ? 250 * Math.exp(-0.0263 * (position - 1)) : 0
+        };
+    });
+    function summarizeLevels(includedLevels) {
+        const axes = definitions.map(tag => ({ id: tag.id, label: tag.label, count: 0, score: 0, percentage: 0 }));
+        const counts = new Map(axes.map(axis => [axis.id, axis]));
+        let taggedLevels = 0;
+        for (const { tags, weight } of includedLevels) {
+            if (!tags.length) continue;
+            taggedLevels += 1;
+            for (const id of tags) {
+                const axis = counts.get(id);
+                axis.count += 1;
+                axis.score += weight;
+            }
+        }
+        const strongestScore = Math.max(0, ...axes.map(axis => axis.score));
+        for (const axis of axes) {
+            axis.percentage = strongestScore ? Math.round(100 * axis.score / strongestScore) : 0;
+        }
+        return { levels: includedLevels.length, taggedLevels, axes };
+    }
+    return {
+        ...summarizeLevels(completedLevels),
+        presets: Object.fromEntries([100, 75, 50, 25, 10].map(limit =>
+            [String(limit), summarizeLevels(completedLevels.slice(0, limit))]))
+    };
+}
+
+app.get('/api/demons/:id/skillsets', async (req, res) => {
+    const demonId = Number(req.params.id);
+    if (!Number.isInteger(demonId) || demonId < 1) return res.status(400).json({ error: 'Invalid level.' });
+    try {
+        const level = await pool.query('SELECT id FROM demons WHERE id = $1 AND list_type = $2', [demonId, req.currentList]);
+        if (!level.rows.length) return res.status(404).json({ error: 'Level not found on this list.' });
+        res.set('Cache-Control', 'private, no-store');
+        return res.json(await getLevelSkillsetSummary(pool, demonId, req.currentList, req.session?.userId));
+    } catch (err) {
+        console.error('Skill-set votes fetch error:', err);
+        return res.status(500).json({ error: 'Could not load skill-set votes.' });
+    }
+});
+
+app.patch('/api/demons/:id/skillsets', validateSkillsetVotes, async (req, res) => {
+    if (!req.session?.userId) return res.status(401).json({ error: 'Log in to vote.' });
+    const demonId = Number(req.params.id);
+    if (!Number.isInteger(demonId) || demonId < 1) return res.status(400).json({ error: 'Invalid level.' });
+    if (req.skillsetVotes === null) return res.status(400).json({ error: 'Choose your skill sets, or submit an empty selection to clear your vote.' });
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const restriction = await getSubmissionRestriction(client, req.session.userId);
+        if (restriction) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: restriction });
+        }
+        const record = await client.query(`
+            SELECT r.id FROM records r
+            JOIN demons d ON d.id = r.demon_id
+            WHERE r.user_id = $1 AND r.demon_id = $2
+              AND r.list_type = $3 AND d.list_type = $3 AND r.status = 'accepted'
+              AND EXISTS (
+                  SELECT 1 FROM records completed
+                  WHERE completed.user_id = r.user_id AND completed.demon_id = r.demon_id
+                    AND completed.list_type = $3 AND completed.status = 'accepted'
+                    AND completed.percentage = 100
+              )
+            ORDER BY r.id DESC LIMIT 1 FOR UPDATE OF r
+        `, [req.session.userId, demonId, req.currentList]);
+        if (!record.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(403).json({ error: 'You need an accepted 100% completion on this level to edit your skill-set vote.' });
+        }
+        await client.query("UPDATE records SET skillsets = $1::text[] WHERE id = $2 AND status = 'accepted'", [req.skillsetVotes, record.rows[0].id]);
+        const voting = await getLevelSkillsetSummary(client, demonId, req.currentList, req.session.userId);
+        await client.query('COMMIT');
+        res.set('Cache-Control', 'private, no-store');
+        return res.json({ message: 'Your skill-set vote was saved.', ...voting });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error('Skill-set vote update error:', err);
+        return res.status(500).json({ error: 'Could not save your skill-set vote.' });
+    } finally {
+        client.release();
+    }
+});
+
 app.get('/api/leaderboard/top1-check', async (req, res) => {
     const cronSecret = process.env.CRON_SECRET || process.env.DISCORD_SYNC_SECRET;
     if (!cronSecret) return res.status(503).json({ error: 'Cron secret not configured.' });
@@ -1902,14 +2200,22 @@ app.get('/api/leaderboard/top1-check', async (req, res) => {
     if (provided !== cronSecret) return res.status(401).json({ error: 'Unauthorized' });
 
     try {
-        const result = await recordTopOne();
-        if (result?.id) {
-            await evaluateUserBadges(Number(result.id), 'primary');
+        const leaders = [];
+        for (const list of Object.keys(lists.definitions)) {
+            const result = await recordTopOne(list);
+            if (result?.id) await evaluateUserBadges(Number(result.id), list);
+            leaders.push({
+                listType: list,
+                leaderId: result?.id ? Number(result.id) : null,
+                top1Days: result?.top_1_days != null ? Number(result.top_1_days) : null,
+            });
         }
+        const primary = leaders.find(leader => leader.listType === 'primary');
         res.json({
             ok: true,
-            leaderId: result?.id ? Number(result.id) : null,
-            top1Days: result?.top_1_days != null ? Number(result.top_1_days) : null,
+            leaderId: primary?.leaderId || null,
+            top1Days: primary?.top1Days ?? null,
+            leaders,
         });
     } catch (err) {
         console.error('Top 1 tracking error:', err);
@@ -2527,7 +2833,7 @@ app.post('/api/logout', (req, res) => {
     res.json({ message: "Logged out" });
 });
 
-app.post('/api/submit', async (req, res) => {
+app.post('/api/submit', validateSkillsetVotes, async (req, res) => {
     if (!req.session.userId) {
         return res.status(401).json({ error: "You must be logged in!" });
     }
@@ -2659,16 +2965,16 @@ app.post('/api/submit', async (req, res) => {
             isUpdate = true;
             await client.query(
                 `UPDATE records
-                 SET percentage = $1, video_url = $2, enjoyment_rating = $3, personal_placement = $4, submission_comments = $5, status = 'pending'
-                 WHERE id = $6`,
-                [newPercent, normalizedVideo.cleanUrl, normalizedEnjoyment, normalizedPersonalPlacement, comments || null, savedRecordId]
+                 SET percentage = $1, video_url = $2, enjoyment_rating = $3, personal_placement = $4, submission_comments = $5, skillsets = COALESCE($6::text[], skillsets), status = 'pending'
+                 WHERE id = $7`,
+                [newPercent, normalizedVideo.cleanUrl, normalizedEnjoyment, normalizedPersonalPlacement, comments || null, req.skillsetVotes, savedRecordId]
             );
         } else {
             const insertedRecord = await client.query(
-                `INSERT INTO records (user_id, demon_id, percentage, video_url, enjoyment_rating, personal_placement, submission_comments, list_type, status)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending')
+                `INSERT INTO records (user_id, demon_id, percentage, video_url, enjoyment_rating, personal_placement, submission_comments, list_type, skillsets, status)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::text[], '{}'::text[]), 'pending')
                  RETURNING id`,
-                [req.session.userId, demonId, newPercent, normalizedVideo.cleanUrl, normalizedEnjoyment, normalizedPersonalPlacement, comments || null, list]
+                [req.session.userId, demonId, newPercent, normalizedVideo.cleanUrl, normalizedEnjoyment, normalizedPersonalPlacement, comments || null, list, req.skillsetVotes]
             );
             savedRecordId = Number(insertedRecord.rows[0].id);
         }
@@ -2711,7 +3017,7 @@ app.get('/api/records/pending', async (req, res) => {
 
     try {
         const result = await pool.query(`
-            SELECT r.id, r.demon_id, r.percentage, r.video_url, r.enjoyment_rating, r.personal_placement, r.submission_comments,
+            SELECT r.id, r.demon_id, r.percentage, r.video_url, r.enjoyment_rating, r.personal_placement, r.submission_comments, r.skillsets,
                    r.created_at, d.name AS demon_name, d.position, d.requirement
             FROM records r
             JOIN demons d ON d.id = r.demon_id
@@ -2745,7 +3051,7 @@ app.get('/api/records/completed-ids', async (req, res) => {
     }
 });
 
-app.patch('/api/records/pending/:recordId', async (req, res) => {
+app.patch('/api/records/pending/:recordId', validateSkillsetVotes, async (req, res) => {
     if (!req.session.userId) return res.status(401).json({ error: "Unauthorized" });
     const list = req.currentList;
     const recordId = parseInt(req.params.recordId, 10);
@@ -2833,9 +3139,9 @@ app.patch('/api/records/pending/:recordId', async (req, res) => {
 
         await client.query(`
             UPDATE records
-            SET percentage = $1, video_url = $2, enjoyment_rating = $3, personal_placement = $4, submission_comments = $5
-            WHERE id = $6
-        `, [percentage, normalizedVideo.cleanUrl, enjoymentRating, personalPlacement, comments || null, recordId]);
+            SET percentage = $1, video_url = $2, enjoyment_rating = $3, personal_placement = $4, submission_comments = $5, skillsets = COALESCE($6::text[], skillsets)
+            WHERE id = $7
+        `, [percentage, normalizedVideo.cleanUrl, enjoymentRating, personalPlacement, comments || null, req.skillsetVotes, recordId]);
         await client.query('COMMIT');
         return res.json({ message: "Pending record updated." });
     } catch (err) {
@@ -2930,7 +3236,7 @@ app.post('/api/owner/users/:userId/badges', isOwner, async (req, res) => {
         const targetResult = await pool.query('SELECT id FROM users WHERE id = $1', [targetUserId]);
         if (!targetResult.rows.length) return res.status(404).json({ error: 'User not found.' });
 
-        const badgeListType = 'global';
+        const badgeListType = getBadgeListType(group, list);
         const badgeEntry = {
             groupId,
             tierId,
@@ -2951,10 +3257,14 @@ app.post('/api/owner/users/:userId/badges', isOwner, async (req, res) => {
                   FROM jsonb_array_elements(COALESCE(badges, '[]'::jsonb)) AS stored(entry)
                   WHERE stored.entry->>'groupId' = $3
                     AND stored.entry->>'tierId' = $4
-                    AND COALESCE(stored.entry->>'listType', 'primary') IN ('primary', 'global')
+                    AND (
+                        COALESCE(stored.entry->>'listType', 'primary') = $5
+                        OR ($5 IN ('primary', 'global')
+                            AND COALESCE(stored.entry->>'listType', 'primary') IN ('primary', 'global'))
+                    )
               )
             RETURNING id
-        `, [targetUserId, JSON.stringify([badgeEntry]), groupId, String(tierId)]);
+        `, [targetUserId, JSON.stringify([badgeEntry]), groupId, String(tierId), badgeListType]);
 
         if (!inserted.rows.length) {
             return res.status(409).json({ error: 'This user already has that badge.' });
@@ -2965,8 +3275,8 @@ app.post('/api/owner/users/:userId/badges', isOwner, async (req, res) => {
             actorId: req.session.userId,
             listType: list,
             type: 'badge_unlocked',
-            senderName: 'WBDL',
-            subject: 'New Badge Unlocked!',
+            senderName: lists.get(list).shortName,
+            subject: `${lists.get(list).shortName} - New Badge Unlocked!`,
             body: `You unlocked **${tier.name || `Badge ${tierId}`}**.\n\n${tier.description || ''}`,
         });
 
@@ -4279,7 +4589,7 @@ app.get('/api/verifications/pending', async (req, res) => {
     try {
         const result = await pool.query(`
             SELECT id, level_name, level_author, level_id, video_url, raw_footage_url,
-                   placement_opinion, enjoyment_rating, submission_comments
+                   placement_opinion, enjoyment_rating, submission_comments, skillsets
             FROM verifications
             WHERE user_id = $1 AND status = 'pending' AND list_type = $2
             ORDER BY id DESC
@@ -4291,9 +4601,12 @@ app.get('/api/verifications/pending', async (req, res) => {
     }
 });
 
-app.patch('/api/verifications/pending/:verifId', async (req, res) => {
+app.patch('/api/verifications/pending/:verifId', validateSkillsetVotes, async (req, res) => {
     if (!req.session.userId) return res.status(401).json({ error: 'Unauthorized' });
     const list = req.currentList;
+    if (list === 'impossible' && req.skillsetVotes?.length) {
+        return res.status(400).json({ error: 'Vote on ILL skill sets with a record submission.' });
+    }
     const verifId = Number.parseInt(req.params.verifId, 10);
     const name = cleanProfileText(req.body.name, 20);
     const author = cleanProfileText(req.body.author, 100);
@@ -4310,6 +4623,7 @@ app.patch('/api/verifications/pending/:verifId', async (req, res) => {
 
     if (!Number.isInteger(verifId)) return res.status(400).json({ error: 'Invalid verification.' });
     if (!name || !author || !levelId) return res.status(400).json({ error: 'Level name, creator, and ID are required.' });
+    if (!/^[0-9]+$/.test(levelId)) return res.status(400).json({ error: 'Level ID must contain numbers only.' });
     if (!Number.isInteger(opinion) || opinion < 1 || opinion > 150) return res.status(400).json({ error: 'Placement must be between 1 and 150.' });
     if (!normalizedVideo) return res.status(400).json({ error: 'Verification video link is not from an allowed domain.' });
     if (rawFootageUrl && !normalizedRawFootage) return res.status(400).json({ error: 'Raw footage link is not from an allowed domain.' });
@@ -4357,9 +4671,10 @@ app.patch('/api/verifications/pending/:verifId', async (req, res) => {
                 raw_footage_url = $5,
                 placement_opinion = $6,
                 enjoyment_rating = $7,
-                submission_comments = $8
-            WHERE id = $9
-        `, [name, author, levelId, normalizedVideo.cleanUrl, normalizedRawFootage?.cleanUrl || null, opinion, enjoymentRating, comments || null, verifId]);
+                submission_comments = $8,
+                skillsets = COALESCE($9::text[], skillsets)
+            WHERE id = $10
+        `, [name, author, levelId, normalizedVideo.cleanUrl, normalizedRawFootage?.cleanUrl || null, opinion, enjoymentRating, comments || null, req.skillsetVotes, verifId]);
         await client.query('COMMIT');
         return res.json({ message: 'Pending verification updated.' });
     } catch (err) {
@@ -4399,7 +4714,7 @@ app.get('/api/admin/pending-verifications', isAdmin, async (req, res) => {
         const result = await pool.query(`
             SELECT v.id, v.user_id, v.level_name, v.level_author, v.level_id,
                    v.video_url, v.raw_footage_url, v.placement_opinion,
-                   v.enjoyment_rating, v.submission_comments, v.list_type,
+                   v.enjoyment_rating, v.submission_comments, v.skillsets, v.list_type,
                    v.status, v.created_at, u.username
             FROM verifications v
             JOIN users u ON v.user_id = u.id
@@ -4498,7 +4813,7 @@ app.post('/api/admin/approve-verification', isAdmin, async (req, res) => {
         const actorRole = actorQuery.rows[0]?.role;
 
         const verifQuery = await client.query(
-            'SELECT user_id, video_url, list_type, level_name, enjoyment_rating, placement_opinion, submission_comments, status FROM verifications WHERE id = $1 FOR UPDATE',
+            'SELECT user_id, video_url, list_type, level_name, enjoyment_rating, placement_opinion, submission_comments, skillsets, status FROM verifications WHERE id = $1 FOR UPDATE',
             [verifId]
         );
         if (!verifQuery.rows.length) {
@@ -4562,8 +4877,8 @@ app.post('/api/admin/approve-verification', isAdmin, async (req, res) => {
         } else {
             const newRecord = await client.query(`
                 INSERT INTO records
-                    (user_id, demon_id, percentage, video_url, status, list_type, accepted_position, enjoyment_rating, personal_placement, verification_id, submission_comments)
-                VALUES ($1, $2, 100, $3, 'accepted', $4, $5, $6, $7, $8, $9)
+                    (user_id, demon_id, percentage, video_url, status, list_type, accepted_position, enjoyment_rating, personal_placement, verification_id, submission_comments, skillsets)
+                VALUES ($1, $2, 100, $3, 'accepted', $4, $5, $6, $7, $8, $9, COALESCE($10::text[], '{}'::text[]))
                 RETURNING id
             `, [
                 verification.user_id,
@@ -4575,6 +4890,7 @@ app.post('/api/admin/approve-verification', isAdmin, async (req, res) => {
                 verification.placement_opinion,
                 verifId,
                 verification.submission_comments || null,
+                verification.skillsets || [],
             ]);
             recordId = newRecord.rows[0].id;
         }
@@ -4869,7 +5185,7 @@ app.get('/api/profile/:username', async (req, res) => {
                     .filter(group => isBadgeGroupAvailableOnList(group.id, list))
                     .map(group => ({
                         id: String(group.id || ''),
-                        scope: 'global',
+                        scope: group.scope || 'global',
                         iconPath: group.iconPath || '/assets/icon.png',
                         tiers: (Array.isArray(group.tiers) ? group.tiers : [])
                             .map(tier => ({
@@ -4891,12 +5207,15 @@ app.get('/api/profile/:username', async (req, res) => {
             clanTags.get(Number(user.id))
         );
 
+        const profileSkillsets = await getProfileSkillsetSummary(pool, user.id, list);
+
         res.json({
             username: user.username,
             joined: user.created_at,
             totalPoints,
             leaderboardRank,
             records: recordsWithPoints,
+            skillsets: profileSkillsets,
             role: user.role,
             userId: user.id,
             badges,
@@ -5971,7 +6290,11 @@ app.delete('/api/settings/delete', async (req, res) => {
             SET account_disabled = TRUE,
                 account_disabled_reason = 'Account Deleted!',
                 account_disabled_at = NOW(),
-                account_disabled_by = NULL
+                account_disabled_by = NULL,
+                leaderboard_banned = TRUE,
+                leaderboard_ban_reason = 'Account Deleted!',
+                leaderboard_banned_at = NOW(),
+                leaderboard_banned_by = NULL
             WHERE id = $1
         `, [userId]);
 
@@ -6059,12 +6382,15 @@ app.get('/api/notifications', async (req, res) => {
             ORDER BY n.created_at DESC, n.id DESC
         `, [req.session.userId]);
 
-        res.json(result.rows.map(row => ({
-            ...row,
-            subject: row.subject || 'Notification',
-            body: row.body || '',
-            sent_by: row.sent_by || 'WBDL',
-        })));
+        res.json(result.rows.map(row => {
+            const badgeListName = row.type === 'badge_unlocked' ? lists.get(row.list_type).shortName : null;
+            return {
+                ...row,
+                subject: badgeListName ? `${badgeListName} - New Badge Unlocked!` : row.subject || 'Notification',
+                body: row.body || '',
+                sent_by: badgeListName || row.sent_by || 'WBDL',
+            };
+        }));
     } catch (err) {
         console.error('Notification fetch error:', err);
         res.status(500).json({ error: "Database error" });
@@ -6374,7 +6700,7 @@ function fixVideoUrl(url) {
     return url;
 }
 
-app.post('/api/submit-verification', async (req, res) => {
+app.post('/api/submit-verification', validateSkillsetVotes, async (req, res) => {
     const { name, author, levelId, opinion, videoUrl, enjoymentRating } = req.body;
     const rawFootageUrl = String(req.body.rawFootageUrl || '').trim();
     const normalizedRawFootage = rawFootageUrl ? normalizeVideoSubmission(rawFootageUrl) : null;
@@ -6384,11 +6710,17 @@ app.post('/api/submit-verification', async (req, res) => {
     }
     const userId = req.session.userId;
     const list = req.currentList;
+    if (list === 'impossible' && req.skillsetVotes?.length) {
+        return res.status(400).json({ error: 'Vote on ILL skill sets with a record submission.' });
+    }
 
     if (!userId) return res.status(401).json({ error: "Unauthorized" });
 
     if (typeof name !== 'string' || name.trim().length > 20) {
         return res.status(400).json({ error: "Level name is too long." });
+    }
+    if (!/^[0-9]+$/.test(String(levelId ?? '').trim())) {
+        return res.status(400).json({ error: 'Level ID must contain numbers only.' });
     }
 
     const placementOpinion = parseInt(opinion, 10);
@@ -6440,10 +6772,10 @@ app.post('/api/submit-verification', async (req, res) => {
 
         const insertedVerification = await client.query(
             `INSERT INTO verifications
-                (user_id, level_name, level_author, level_id, video_url, raw_footage_url, placement_opinion, list_type, enjoyment_rating, submission_comments)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                (user_id, level_name, level_author, level_id, video_url, raw_footage_url, placement_opinion, list_type, enjoyment_rating, submission_comments, skillsets)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, COALESCE($11::text[], '{}'::text[]))
              RETURNING id`,
-            [userId, name, author, levelId, normalizedVideo.cleanUrl, normalizedRawFootage?.cleanUrl || null, placementOpinion, list, normalizedEnjoyment, comments || null]
+            [userId, name, author, levelId, normalizedVideo.cleanUrl, normalizedRawFootage?.cleanUrl || null, placementOpinion, list, normalizedEnjoyment, comments || null, req.skillsetVotes]
         );
         const verificationId = Number(insertedVerification.rows[0]?.id);
         await client.query('COMMIT');

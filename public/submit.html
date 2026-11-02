@@ -511,6 +511,19 @@ input:-webkit-autofill:focus {
     .pending-record-grid { grid-template-columns: 1fr; }
 }
 
+.skillset-picker { text-align: left; }
+.skillset-group { border: 0; padding: 0; margin: 0 0 14px; min-width: 0; }
+.skillset-group legend { font-size: .78rem; font-weight: 800; color: var(--text-muted); margin-bottom: 7px; }
+.skillset-options { display: flex; flex-wrap: wrap; gap: 7px; }
+.skillset-picker .skillset-option { display: inline-flex; position: relative; margin: 0; cursor: pointer; text-transform: none; letter-spacing: 0; font-size: .8rem; }
+.skillset-picker .skillset-option input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; padding: 0; }
+.skillset-picker .skillset-option span { display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text-muted); font-size: .8rem; line-height: 1.4; font-weight: 700; }
+.skillset-option:hover span { border-color: var(--accent); color: var(--text); }
+.skillset-option input:checked + span { color: var(--accent); border-color: var(--accent); background: var(--surface-2); }
+.skillset-option input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+.skillset-help { font-size: .8rem; color: var(--text-muted); line-height: 1.5; margin: 7px 0 12px; }
+.skillset-pending-field { grid-column: 1 / -1; margin-top: 8px; }
+
 </style>
 </head>
 <body>
@@ -555,6 +568,10 @@ input:-webkit-autofill:focus {
                 <label for="video-url">Video URL</label>
                 <input type="url" id="video-url" placeholder="https://youtube.com/watch?v=...">
             </div>
+            <div class="form-group">
+                <label>Skillsets (optional)</label>
+                <div id="record-skillsets"></div>
+            </div>
             <div class="form-group hidden" id="personal-placement-group">
                 <label for="personal-placement">Personal Placement # (optional)</label>
                 <input type="number" id="personal-placement" placeholder="e.g. 100" min="1" max="150" step="1" inputmode="numeric">
@@ -588,7 +605,7 @@ input:-webkit-autofill:focus {
             </div>
             <div class="form-group">
                 <label>Level ID</label>
-                <input type="number" id="v-id" placeholder="e.g. 57436521">
+                <input type="text" inputmode="numeric" pattern="[0-9]+" id="v-id" placeholder="e.g. 57436521">
             </div>
             <div class="form-group">
                 <label>Personal Placement #</label>
@@ -602,6 +619,10 @@ input:-webkit-autofill:focus {
             <div class="form-group">
                 <label for="raw-footage-url">Raw footage URL (optional)</label>
                 <input type="url" id="raw-footage-url" placeholder="https://youtube.com/watch?v=...">
+            </div>
+            <div class="form-group" id="verification-skillsets-group">
+                <label>Skillsets (optional)</label>
+                <div id="verification-skillsets"></div>
             </div>
             <div class="form-group" id="verification-enjoyment-group">
                 <label for="v-enjoyment-rating">Enjoyment rating (optional)</label>
@@ -658,10 +679,97 @@ input:-webkit-autofill:focus {
 
     <script src="/nav.js"></script>
 <script>
+    const submissionSkillsets = (() => {
+    const descriptions = {
+        cube: 'This level has cube sections that make up a large portion of its difficulty.',
+        ship: 'This level has ship sections that make up a large portion of its difficulty.',
+        ball: 'This level has ball sections that make up a large portion of its difficulty.',
+        ufo: 'This level has UFO sections that make up a large portion of its difficulty.',
+        wave: 'This level has wave sections that make up a large portion of its difficulty.',
+        robot: 'This level has robot sections that make up a large portion of its difficulty.',
+        spider: 'This level has spider sections that make up a large portion of its difficulty.',
+        swing: 'This level has swing sections that make up a large portion of its difficulty.',
+        'nerve-control': 'This level tests your consistency and ability to handle stress near the end of the level.',
+        memory: 'This level requires remembering a complex path to complete, usually with several fakes, potential routes, and/or visual obscurity.',
+        learny: 'This level needs a significant time investment in order to understand its complex/unintuitive gameplay.',
+        duals: 'This level has duals that make up a large portion of its difficulty. Generally refers to asymmetrical duals.',
+        chokepoints: 'This level contains parts with very condensed difficulty in relation to the rest of the level.',
+        'high-cps': 'This level has several sections that require very fast (usually controlled) inputs.',
+        timings: 'This level tests your ability to perform many very precise inputs.',
+        flow: 'This level has many dynamic gameplay transitions throughout the level, forming a "smooth" and "flowy" type of gameplay.',
+        overall: 'This level has no specific skillset it tests, instead drawing on multiple skillsets in smaller proportion for its difficulty.',
+        gimmicky: 'This level primarily focuses on developing an experimental, unorthodox gameplay type.',
+        'fast-paced': 'This level has fast-moving sections (3x or 4x speed) for the majority of the level.',
+        'slow-paced': 'This level has slower-moving sections for a large part of the level.',
+        long: 'This level is long in length (1–1:59 minutes).',
+        medium: 'This level is medium in length (30–59 seconds).',
+        xl: 'This level is extra long in length (2–2:59 minutes).',
+        xxl: 'This level is above 3 minutes in length.',
+        circles: 'This level features Nine Circles-style wave gameplay.',
+        clicksync: 'This level has inputs that closely follow the rhythm and sounds of the music.',
+        unbalanced: 'This level has a large difference in difficulty between its easier and harder sections.'
+    };
+    const definitions = [
+        ['wave', 'Wave', 'Gamemodes'], ['medium', 'Medium', 'Length'],
+        ['long', 'Long', 'Length'], ['xl', 'XL', 'Length'], ['xxl', 'XXL', 'Length'],
+        ['circles', 'Circles', 'Gameplay'], ['clicksync', 'Clicksync', 'Gameplay'],
+        ['fast-paced', 'Fast-Paced', 'Gameplay'], ['timings', 'Timings', 'Gameplay'],
+        ['chokepoints', 'Chokepoints', 'Gameplay'], ['unbalanced', 'Unbalanced', 'Gameplay'],
+        ['learny', 'Learny', 'Gameplay'], ['memory', 'Memory', 'Gameplay'],
+        ['high-cps', 'High CPS', 'Gameplay'], ['gimmicky', 'Gimmicky', 'Gameplay'],
+        ['flow', 'Flow', 'Gameplay'], ['slow-paced', 'Slow-Paced', 'Gameplay'],
+        ['nerve-control', 'Nerve Control', 'Gameplay'], ['cube', 'Cube', 'Gamemodes'],
+        ['ship', 'Ship', 'Gamemodes'], ['ball', 'Ball', 'Gamemodes'], ['ufo', 'UFO', 'Gamemodes'],
+        ['robot', 'Robot', 'Gamemodes'], ['spider', 'Spider', 'Gamemodes'], ['duals', 'Duals', 'Gamemodes'],
+        ['swing', 'Swing', 'Gamemodes'], ['overall', 'Overall', 'Gameplay']
+    ].map(([id, label, group]) => ({ id, label, group, description: descriptions[id] }));
+    const allowed = new Set(definitions.map(tag => tag.id));
+    const lengths = new Set(['medium', 'long', 'xl', 'xxl']);
+
+    function normalize(values) {
+        if (!Array.isArray(values) || values.length > definitions.length
+            || values.some(id => typeof id !== 'string' || !allowed.has(id))) {
+            throw new Error('Choose skill sets from the available options.');
+        }
+        const selected = new Set(values);
+        if ([...selected].filter(id => lengths.has(id)).length > 1) throw new Error('Choose at most one length tag.');
+        if (selected.has('fast-paced') && selected.has('slow-paced')) throw new Error('Choose either Fast-Paced or Slow-Paced.');
+        return definitions.filter(tag => selected.has(tag.id)).map(tag => tag.id);
+    }
+
+    function renderPicker(container, selected = []) {
+        if (!container) return;
+        const picked = new Set(normalize(selected));
+        container.classList.add('skillset-picker');
+        container.innerHTML = ['Gamemodes', 'Gameplay', 'Length'].map(group => `<fieldset class="skillset-group">
+            <legend>${group}</legend><div class="skillset-options">${definitions.filter(tag => tag.group === group).map(tag =>
+                `<label class="skillset-option" title="${tag.description.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"><input type="checkbox" value="${tag.id}" ${picked.has(tag.id) ? 'checked' : ''}><span>${tag.label}</span></label>`
+            ).join('')}</div></fieldset>`).join('');
+        container.onchange = event => {
+            const input = event.target;
+            if (!input.matches('input[type="checkbox"]') || !input.checked) return;
+            for (const other of container.querySelectorAll('input[type="checkbox"]')) {
+                if (other === input) continue;
+                if ((lengths.has(input.value) && lengths.has(other.value))
+                    || (['fast-paced', 'slow-paced'].includes(input.value) && ['fast-paced', 'slow-paced'].includes(other.value))) other.checked = false;
+            }
+        };
+    }
+
+    function selected(container) {
+        return normalize(container ? [...container.querySelectorAll('input:checked')].map(input => input.value) : []);
+    }
+
+    return { definitions, normalize, renderPicker, selected };
+})();
+
     let demonList = [];
     let currentTab = 'progress';
     const isImpossibleList = window.WBDLList.id === 'impossible';
     const isChallengeList = window.WBDLList.id === 'challenge';
+    submissionSkillsets.renderPicker(document.getElementById('record-skillsets'));
+    submissionSkillsets.renderPicker(document.getElementById('verification-skillsets'));
+    document.getElementById('verification-skillsets-group').classList.toggle('hidden', isImpossibleList);
 
     function setupListLabels() {
         const verifTab = document.getElementById('tab-verif');
@@ -762,20 +870,26 @@ input:-webkit-autofill:focus {
             return;
         }
 
-        container.innerHTML = listItems.map(d => {
+        container.replaceChildren();
+        for (const d of listItems) {
             let statusText = "";
             if (!isImpossibleList) {
                 statusText = d.position > 75 ? "Extended" : `Min: ${d.requirement}%`;
             }
             const metaDisplay = isImpossibleList ? `by ${d.author}` : `${statusText}`;
 
-            return `
-                <div class="modal-level-item" onclick="selectModalLevel(${d.id}, '${d.name}', ${d.position})">
-                    <span class="level-title">#${d.position} - ${d.name}</span>
-                    <span class="level-meta">${metaDisplay}</span>
-                </div>
-            `;
-        }).join('');
+            const row = document.createElement('div');
+            row.className = 'modal-level-item';
+            const title = document.createElement('span');
+            title.className = 'level-title';
+            title.textContent = `#${d.position} - ${d.name}`;
+            const meta = document.createElement('span');
+            meta.className = 'level-meta';
+            meta.textContent = metaDisplay;
+            row.append(title, meta);
+            row.addEventListener('click', () => selectModalLevel(d.id, d.name, d.position));
+            container.append(row);
+        }
     }
 
     function filterModalLevels() {
@@ -841,7 +955,7 @@ input:-webkit-autofill:focus {
         const res = await fetch('/api/submit', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ demonId, percentage, videoUrl, personalPlacement, enjoymentRating, comments })
+            body: JSON.stringify({ demonId, percentage, videoUrl, personalPlacement, enjoymentRating, comments, skillsets: submissionSkillsets.selected(document.getElementById('record-skillsets')) })
         });
 
         const data = await res.json();
@@ -856,7 +970,7 @@ input:-webkit-autofill:focus {
     async function submitVerification(videoUrl) {
         const name = document.getElementById('v-name').value;
         const author = document.getElementById('v-author').value;
-        const levelId = document.getElementById('v-id').value;
+        const levelId = document.getElementById('v-id').value.trim();
         const opinion = parseInt(document.getElementById('v-opinion').value);
         const enjoymentRating = isImpossibleList
             ? ''
@@ -867,6 +981,7 @@ input:-webkit-autofill:focus {
         if (!name || !author || !levelId || !opinion) {
             return alert("Please fill in all required fields.");
         }
+        if (!/^[0-9]+$/.test(levelId)) return alert("Level ID must contain numbers only.");
 
         if (opinion > 150 || opinion < 1) {
             return alert("You cannot submit verifications for placements outside the top 150 (Legacy List).");
@@ -875,7 +990,7 @@ input:-webkit-autofill:focus {
         const res = await fetch('/api/submit-verification', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, author, levelId, opinion, videoUrl, rawFootageUrl, enjoymentRating, comments })
+            body: JSON.stringify({ name, author, levelId, opinion, videoUrl, rawFootageUrl, enjoymentRating, comments, skillsets: isImpossibleList ? [] : submissionSkillsets.selected(document.getElementById('verification-skillsets')) })
         });
 
         const data = await res.json();
@@ -983,6 +1098,8 @@ input:-webkit-autofill:focus {
             <h4 class="pending-section-title">Verifications</h4>
             ${verificationHtml || '<p class="pending-empty">You have no verifications awaiting review.</p>'}
         `;
+        for (const record of records) submissionSkillsets.renderPicker(document.getElementById(`pending-skills-${record.id}`), record.skillsets || []);
+        if (!isImpossibleList) for (const verif of verifications) submissionSkillsets.renderPicker(document.getElementById(`pending-v-skills-${verif.id}`), verif.skillsets || []);
     }
 
     function renderPendingRecords(records) {
@@ -1008,6 +1125,7 @@ input:-webkit-autofill:focus {
                         <input id="pending-placement-${record.id}" type="number" min="1" max="150" step="1" value="${escapeHtml(record.personal_placement || '')}" class="${showRating ? '' : 'hidden'}" placeholder="Optional">
                         <label id="pending-rating-label-${record.id}" for="pending-rating-${record.id}" class="${showRating ? '' : 'hidden'}">Enjoyment</label>
                         <select id="pending-rating-${record.id}" class="${showRating ? '' : 'hidden'}">${ratingOptions}</select>
+                        <div class="skillset-pending-field"><label>Skill sets (optional)</label><div id="pending-skills-${record.id}"></div></div>
                         <label for="pending-comments-${record.id}">Notes</label>
                         <textarea id="pending-comments-${record.id}" maxlength="1000" placeholder="Anything you'd like the staff to know">${escapeHtml(record.submission_comments || '')}</textarea>
                     </div>
@@ -1037,7 +1155,7 @@ input:-webkit-autofill:focus {
                         <label for="pending-v-author-${verif.id}">Creator</label>
                         <input id="pending-v-author-${verif.id}" type="text" value="${escapeHtml(verif.level_author)}">
                         <label for="pending-v-id-${verif.id}">Level ID</label>
-                        <input id="pending-v-id-${verif.id}" type="number" value="${escapeHtml(verif.level_id)}">
+                        <input id="pending-v-id-${verif.id}" type="text" inputmode="numeric" pattern="[0-9]+" value="${escapeHtml(verif.level_id)}">
                         <label for="pending-v-opinion-${verif.id}">Placement</label>
                         <input id="pending-v-opinion-${verif.id}" type="number" min="1" max="150" value="${escapeHtml(verif.placement_opinion)}">
                         <label for="pending-v-url-${verif.id}">${isImpossibleList ? 'Showcase URL' : 'Verification Video'}</label>
@@ -1045,6 +1163,7 @@ input:-webkit-autofill:focus {
                         <label for="pending-v-raw-${verif.id}">Raw footage</label>
                         <input id="pending-v-raw-${verif.id}" type="url" value="${escapeHtml(verif.raw_footage_url || '')}" placeholder="Optional">
                         ${isImpossibleList ? '' : `<label for="pending-v-rating-${verif.id}">Enjoyment</label><select id="pending-v-rating-${verif.id}">${ratingOptions}</select>`}
+                        ${isImpossibleList ? '' : `<div class="skillset-pending-field"><label>Skill sets (optional)</label><div id="pending-v-skills-${verif.id}"></div></div>`}
                         <label for="pending-v-comments-${verif.id}">Notes</label>
                         <textarea id="pending-v-comments-${verif.id}" maxlength="1000" placeholder="Anything you'd like the staff to know">${escapeHtml(verif.submission_comments || '')}</textarea>
                     </div>
@@ -1093,7 +1212,7 @@ input:-webkit-autofill:focus {
         const res = await fetch(`/api/records/pending/${recordId}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ percentage, videoUrl, personalPlacement, enjoymentRating, comments })
+            body: JSON.stringify({ percentage, videoUrl, personalPlacement, enjoymentRating, comments, skillsets: submissionSkillsets.selected(document.getElementById(`pending-skills-${recordId}`)) })
         });
         const data = await res.json();
         alert(res.ok ? data.message : (data.error || 'Could not update record.'));
@@ -1112,6 +1231,7 @@ input:-webkit-autofill:focus {
         const name = document.getElementById(`pending-v-name-${verifId}`).value.trim();
         const author = document.getElementById(`pending-v-author-${verifId}`).value.trim();
         const levelId = document.getElementById(`pending-v-id-${verifId}`).value.trim();
+        if (!/^[0-9]+$/.test(levelId)) return alert("Level ID must contain numbers only.");
         const opinion = Number.parseInt(document.getElementById(`pending-v-opinion-${verifId}`).value, 10);
         const videoUrl = document.getElementById(`pending-v-url-${verifId}`).value.trim();
         const rawFootageUrl = document.getElementById(`pending-v-raw-${verifId}`).value.trim();
@@ -1120,7 +1240,7 @@ input:-webkit-autofill:focus {
         const res = await fetch(`/api/verifications/pending/${verifId}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, author, levelId, opinion, videoUrl, rawFootageUrl, enjoymentRating, comments })
+            body: JSON.stringify({ name, author, levelId, opinion, videoUrl, rawFootageUrl, enjoymentRating, comments, skillsets: isImpossibleList ? [] : submissionSkillsets.selected(document.getElementById(`pending-v-skills-${verifId}`)) })
         });
         const data = await res.json();
         alert(res.ok ? data.message : (data.error || 'Could not update verification.'));

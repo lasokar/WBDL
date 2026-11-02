@@ -4,12 +4,10 @@ let timeMachineMinDateCache = null;
 let timeMachineMinDatePromise = null;
 
 function renderListsDropdown() {
-    const isMoreListsPage = window.location.pathname === '/more-lists' || window.location.pathname === '/more-lists.html';
     return `<div class="dropdown lists-dropdown">
-        <button type="button" class="dropbtn" aria-expanded="false" aria-controls="lists-menu">Lists <span aria-hidden="true">▾</span></button>
+        <button type="button" class="dropbtn" aria-expanded="false" aria-controls="lists-menu">More Lists</button>
         <div class="dropdown-content" id="lists-menu" aria-label="Lists">
-            ${Object.values(window.WBDLLists.definitions).map(list => `<a href="${window.WBDLLists.url(list.id, window.location)}" ${!isMoreListsPage && list.id === window.WBDLList.id ? 'aria-current="page"' : ''}>${list.label}</a>`).join('')}
-            <a href="${window.WBDLLists.url('primary', window.location, '/more-lists')}" ${isMoreListsPage ? 'aria-current="page"' : ''}>Unofficial Lists</a>
+            ${Object.values(window.WBDLLists.definitions).map(list => `<a href="${window.WBDLLists.url(list.id, window.location)}" ${list.id === window.WBDLList.id ? 'aria-current="page"' : ''}>${list.label}</a>`).join('')}
         </div>
     </div>`;
 }
@@ -22,7 +20,12 @@ function setupListsDropdown(navContainer) {
         dropdown.classList.toggle('is-open', open);
         trigger.setAttribute('aria-expanded', String(open));
     };
-    trigger.addEventListener('click', () => setOpen(trigger.getAttribute('aria-expanded') !== 'true'));
+    dropdown.addEventListener('mouseenter', () => setOpen(true));
+    dropdown.addEventListener('mouseleave', () => setOpen(false));
+    trigger.addEventListener('click', () => {
+        const isHovered = window.matchMedia('(hover: hover)').matches && dropdown.matches(':hover');
+        setOpen(isHovered || trigger.getAttribute('aria-expanded') !== 'true');
+    });
     dropdown.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
             setOpen(false);
@@ -315,10 +318,8 @@ function renderTimeMachineNavbar(navContainer, date, user = null) {
             <button type="button" onclick="resetTimeMachine()" style="width: auto; margin-top: 0; padding: 7px 13px; border-radius: var(--radius-sm, 8px); border: 0; background: var(--accent); color: #000; cursor: pointer; font: inherit; font-weight: 900;">
                 Back to present
             </button>
-            ${renderListsDropdown()}
         </nav>
     `;
-    setupListsDropdown(navContainer);
 }
 
 async function loadNavbar() {
@@ -532,9 +533,4 @@ async function updateNotiBadge() {
     const list = window.WBDLList;
     document.body.classList.toggle('impossible-list', list.id === 'impossible');
     document.body.classList.toggle('challenge-list', list.id === 'challenge');
-    if (list.id === 'challenge') {
-        document.querySelectorAll('.nav-back').forEach(link => {
-            if (link.textContent.trim() === 'Back to Main List') link.textContent = 'Back to Challenge List';
-        });
-    }
 })();

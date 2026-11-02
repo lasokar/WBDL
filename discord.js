@@ -108,14 +108,16 @@ module.exports = function registerDiscord(app, pool) {
 
         if (!inserted.rows.length) return false;
 
+        const listName = lists.get('primary').shortName;
         await pool.query(`
             INSERT INTO notifications
                 (user_id, actor_id, record_id, type, reason, list_type, subject, body, sender_name, is_read)
-            VALUES ($1, NULL, NULL, 'badge_unlocked', NULL, 'primary', $2, $3, 'WBDL', FALSE)
+            VALUES ($1, NULL, NULL, 'badge_unlocked', NULL, 'primary', $2, $3, $4, FALSE)
         `, [
             Number(userId),
-            'New Badge Unlocked!',
+            `${listName} - New Badge Unlocked!`,
             `You unlocked **${tier.name || 'Community Member'}**.\n\n${tier.description || ''}`,
+            listName,
         ]);
 
         return true;

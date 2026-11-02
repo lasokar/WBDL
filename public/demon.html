@@ -637,7 +637,55 @@
             }
         }
 
-    </style>
+    .skillset-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+.skillset-tag { display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); font-size: .8rem; line-height: 1.4; font-weight: 700; }
+.skillset-display { margin: 0 0 30px; text-align: center; }
+.skillset-display[hidden] { display: none !important; }
+.skillset-display .skillset-tags { justify-content: center; }
+.skillset-tag-wrapper { position: relative; display: inline-flex; }
+.skillset-tag { gap: 7px; color: #fff; font-family: inherit; cursor: pointer; filter: brightness(1); transition: filter .2s ease-in-out; }
+.skillset-tag:hover { filter: brightness(1.25); }
+.skillset-tag:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.skillset-percentage { font-size: .72rem; font-variant-numeric: tabular-nums; }
+.skillset-bubble { position: absolute; z-index: 20; left: calc(50% + var(--skillset-bubble-shift, 0px)); bottom: calc(100% + 10px); width: 280px; max-width: calc(100vw - 32px); padding: 10px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); text-align: left; font-size: .8rem; line-height: 1.5; font-weight: 400; opacity: 0; visibility: hidden; pointer-events: none; transform: translate(-50%, 6px); transition: opacity .2s ease-in-out, transform .2s ease-in-out, visibility 0s linear .2s; }
+.skillset-bubble::before { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 11px; }
+.skillset-bubble::after { content: ''; position: absolute; left: var(--skillset-bubble-arrow, 50%); top: 100%; transform: translateX(-50%); border: 6px solid transparent; border-bottom-width: 0; border-top-color: var(--surface); }
+.skillset-bubble[data-placement="bottom"] { top: calc(100% + 10px); bottom: auto; transform: translate(-50%, -6px); }
+.skillset-bubble[data-placement="bottom"]::before { top: auto; bottom: 100%; }
+.skillset-bubble[data-placement="bottom"]::after { top: auto; bottom: 100%; border-top-width: 0; border-bottom-width: 6px; border-bottom-color: var(--surface); }
+.skillset-tag-wrapper.is-open .skillset-bubble { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); transition-delay: 0s; }
+.skillset-tags { align-items: center; }
+.skillset-settings { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 32px; height: 32px; padding: 2px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; transition: filter .2s ease-in-out; }
+.skillset-settings img { display: block; width: 28px; height: 28px; object-fit: contain; }
+.skillset-settings:hover { filter: brightness(1.2); }
+.skillset-settings:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.skillset-settings:disabled { opacity: .6; cursor: wait; }
+.skillset-vote-dialog { width: min(620px, calc(100% - 32px)); max-height: calc(100vh - 40px); margin: auto; padding: 24px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+.skillset-vote-dialog::backdrop { background: rgba(0, 0, 0, .72); }
+.skillset-vote-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.skillset-vote-heading h2 { margin: 0; font-size: 1.2rem; }
+.skillset-vote-close { flex: 0 0 auto; padding: 2px 5px; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 1.6rem; cursor: pointer; }
+.skillset-vote-help { margin: 0 0 18px; color: var(--text-muted); font-size: .85rem; line-height: 1.5; }
+.skillset-vote-group { min-width: 0; margin: 0 0 18px; padding: 0; border: 0; }
+.skillset-vote-group legend { margin-bottom: 8px; color: var(--text-muted); font-size: .85rem; font-weight: 800; }
+.skillset-vote-options { display: flex; flex-wrap: wrap; gap: 7px; }
+.skillset-vote-option { display: inline-flex; position: relative; cursor: pointer; }
+.skillset-vote-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.skillset-vote-option span { padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); color: var(--text); font-size: .8rem; font-weight: 700; }
+.skillset-vote-option:hover span { filter: brightness(1.2); }
+.skillset-vote-option input:checked + span { border-color: var(--accent); color: var(--accent); }
+.skillset-vote-option input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.skillset-vote-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.skillset-vote-actions button { padding: 9px 13px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font: inherit; font-size: .85rem; font-weight: 800; cursor: pointer; }
+.skillset-vote-actions .skillset-vote-save { border-color: var(--accent); background: var(--accent); color: #101214; }
+.skillset-vote-actions button:disabled { opacity: .6; cursor: wait; }
+.skillset-vote-message { min-height: 1.4em; margin-top: 10px; color: var(--text-muted); font-size: .85rem; }
+.skillset-vote-message[data-error="true"] { color: var(--danger); }
+@media (prefers-reduced-motion: reduce) {
+    .skillset-tag, .skillset-bubble, .skillset-settings { transition: none; }
+}
+
+</style>
 </head>
 <body>
     <img id="demon-page-banner-background" class="demon-page-banner-background demon-page-banner-image" alt="" aria-hidden="true" hidden>
@@ -669,6 +717,7 @@
 
         <div class="video-container" id="video-container"></div>
         <div id="verifier-container"></div>
+        <section id="level-skillsets" class="skillset-display" aria-label="Level skill sets" hidden></section>
 
         <div class="tabs">
             <button class="tab-btn active" onclick="openTab(event, 'records')">Records</button>
@@ -792,6 +841,23 @@
         </div>
     </div>
 
+    <dialog id="skillset-vote-dialog" class="skillset-vote-dialog" aria-labelledby="skillset-vote-title">
+        <form id="skillset-vote-form">
+            <div class="skillset-vote-heading">
+                <h2 id="skillset-vote-title">Skillsets</h2>
+                <button type="button" id="skillset-vote-close" class="skillset-vote-close" aria-label="Close skill-set editor">&times;</button>
+            </div>
+            <p class="skillset-vote-help">Vote what you think the level's main skill sets are.</p>
+            <div id="skillset-vote-picker"></div>
+            <div class="skillset-vote-actions">
+                <button type="button" id="skillset-vote-clear">Clear selection</button>
+                <button type="button" id="skillset-vote-cancel">Cancel</button>
+                <button type="submit" id="skillset-vote-save" class="skillset-vote-save">Save vote</button>
+            </div>
+            <p id="skillset-vote-message" class="skillset-vote-message" role="status" aria-live="polite"></p>
+        </form>
+    </dialog>
+
     <script>
         (function () {
             const params = new URLSearchParams(window.location.search);
@@ -805,6 +871,203 @@
         })();
     </script>
     <script>
+const levelSkillsets = (() => {
+    let loadSequence = 0;
+    let hideDescriptions = () => {};
+    let currentLevelId = null;
+    let readOnly = false;
+    let votingData = null;
+    let saving = false;
+    let restoreEditorFocus = true;
+    const dialog = document.getElementById('skillset-vote-dialog');
+    const form = document.getElementById('skillset-vote-form');
+    const picker = document.getElementById('skillset-vote-picker');
+    const saveButton = document.getElementById('skillset-vote-save');
+    const message = document.getElementById('skillset-vote-message');
+    const escape = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    function canEditVote() {
+        return Boolean(votingData?.canVote) && !readOnly && Array.isArray(votingData?.options) && votingData.options.length > 0;
+    }
+
+    function openEditor() {
+        if (!canEditVote() || saving || dialog.open) return;
+        hideDescriptions();
+        const selected = new Set(Array.isArray(votingData.myVotes) ? votingData.myVotes : []);
+        const options = votingData.options.filter(tag => /^[a-z][a-z0-9-]*$/.test(String(tag.id || '')));
+        picker.innerHTML = ['Gamemodes', 'Gameplay', 'Length'].map(group => `<fieldset class="skillset-vote-group">
+            <legend>${group}</legend><div class="skillset-vote-options">${options.filter(tag => tag.group === group).map(tag =>
+                `<label class="skillset-vote-option" title="${escape(tag.description || '')}"><input type="checkbox" name="skillsets" value="${tag.id}" ${selected.has(tag.id) ? 'checked' : ''}><span>${escape(tag.label)}</span></label>`
+            ).join('')}</div></fieldset>`).join('');
+        message.textContent = '';
+        message.dataset.error = 'false';
+        restoreEditorFocus = true;
+        dialog.showModal();
+        picker.querySelector('input')?.focus();
+    }
+
+    picker.addEventListener('change', event => {
+        const input = event.target;
+        if (!input.matches('input[type="checkbox"]') || !input.checked) return;
+        const lengths = ['medium', 'long', 'xl', 'xxl'];
+        const paces = ['fast-paced', 'slow-paced'];
+        for (const other of picker.querySelectorAll('input[type="checkbox"]')) {
+            if (other === input) continue;
+            if ((lengths.includes(input.value) && lengths.includes(other.value))
+                || (paces.includes(input.value) && paces.includes(other.value))) other.checked = false;
+        }
+    });
+    document.getElementById('skillset-vote-clear').addEventListener('click', () => {
+        for (const input of picker.querySelectorAll('input[type="checkbox"]')) input.checked = false;
+    });
+    for (const id of ['skillset-vote-close', 'skillset-vote-cancel']) {
+        document.getElementById(id).addEventListener('click', () => dialog.close());
+    }
+    dialog.addEventListener('click', event => {
+        if (event.target !== dialog) return;
+        const bounds = dialog.getBoundingClientRect();
+        if (event.clientX < bounds.left || event.clientX > bounds.right
+            || event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+        if (restoreEditorFocus) document.getElementById('skillset-settings-button')?.focus();
+    });
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (saving || !canEditVote()) return;
+        const levelId = currentLevelId;
+        const request = loadSequence;
+        const selection = [...picker.querySelectorAll('input:checked')].map(input => input.value);
+        saving = true;
+        saveButton.disabled = true;
+        const trigger = document.getElementById('skillset-settings-button');
+        if (trigger) trigger.disabled = true;
+        message.textContent = 'Saving…';
+        message.dataset.error = 'false';
+        try {
+            const res = await fetch(`/api/demons/${encodeURIComponent(levelId)}/skillsets`, {
+                method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ skillsets: selection })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Could not save your vote.');
+            if (request !== loadSequence) return;
+            saving = false;
+            saveButton.disabled = false;
+            render(document.getElementById('level-skillsets'), data);
+            if (dialog.open) dialog.close();
+        } catch (err) {
+            if (request === loadSequence) {
+                message.textContent = err.message;
+                message.dataset.error = 'true';
+            }
+        } finally {
+            saving = false;
+            saveButton.disabled = false;
+            const button = document.getElementById('skillset-settings-button');
+            if (button) button.disabled = false;
+        }
+    });
+
+    function render(container, data) {
+        votingData = data;
+        const common = (Array.isArray(data.common) ? data.common : [])
+            .filter(tag => /^[a-z][a-z0-9-]*$/.test(String(tag.id || '')))
+            .map(tag => ({
+                ...tag,
+                percentage: Number.isFinite(Number(tag.percentage)) ? Math.max(0, Math.min(100, Math.round(Number(tag.percentage)))) : 0
+            }));
+        const editable = canEditVote();
+        container.hidden = common.length === 0 && !editable;
+        if (container.hidden) {
+            container.innerHTML = '';
+            return;
+        }
+        container.innerHTML = `<div class="skillset-tags">${common.map(tag => `<span class="skillset-tag-wrapper">
+                <button type="button" class="skillset-tag" aria-describedby="skillset-description-${tag.id}" aria-expanded="false">${escape(tag.label)}<span class="skillset-percentage">${tag.percentage}%</span></button>
+                <span id="skillset-description-${tag.id}" class="skillset-bubble" role="tooltip">${escape(tag.description || '')}</span>
+            </span>`).join('')}${editable ? `<button type="button" id="skillset-settings-button" class="skillset-settings" aria-label="Edit your skill-set vote" aria-haspopup="dialog" aria-controls="skillset-vote-dialog" title="Edit your skill-set vote" ${saving ? 'disabled' : ''}><img src="/assets/settings-uhd.png" alt=""></button>` : ''}</div>`;
+        container.querySelector('.skillset-settings')?.addEventListener('click', openEditor);
+
+        const wrappers = [...container.querySelectorAll('.skillset-tag-wrapper')];
+        hideDescriptions = () => {
+            for (const wrapper of wrappers) {
+                wrapper.classList.remove('is-open');
+                wrapper.querySelector('.skillset-tag').setAttribute('aria-expanded', 'false');
+            }
+        };
+        for (const wrapper of wrappers) {
+            const button = wrapper.querySelector('.skillset-tag');
+            const bubble = wrapper.querySelector('.skillset-bubble');
+            function showDescription() {
+                hideDescriptions();
+                bubble.style.setProperty('--skillset-bubble-shift', '0px');
+                bubble.dataset.placement = 'top';
+                const bounds = bubble.getBoundingClientRect();
+                const viewportWidth = document.documentElement.clientWidth;
+                const shift = bounds.left < 16 ? 16 - bounds.left
+                    : bounds.right > viewportWidth - 16 ? viewportWidth - 16 - bounds.right : 0;
+                bubble.style.setProperty('--skillset-bubble-shift', `${shift}px`);
+                bubble.style.setProperty('--skillset-bubble-arrow', `${bounds.width / 2 - shift}px`);
+                if (bounds.top < 12) bubble.dataset.placement = 'bottom';
+                wrapper.classList.add('is-open');
+                button.setAttribute('aria-expanded', 'true');
+            }
+            wrapper.addEventListener('mouseenter', showDescription);
+            wrapper.addEventListener('mouseleave', () => {
+                if (!wrapper.contains(document.activeElement)) {
+                    wrapper.classList.remove('is-open');
+                    button.setAttribute('aria-expanded', 'false');
+                }
+            });
+            button.addEventListener('focus', showDescription);
+            button.addEventListener('click', showDescription);
+        }
+        container.onfocusout = event => {
+            if (!container.contains(event.relatedTarget)) hideDescriptions();
+        };
+        container.onkeydown = event => {
+            if (event.key !== 'Escape') return;
+            hideDescriptions();
+            if (document.activeElement?.matches('.skillset-tag')) document.activeElement.blur();
+        };
+    }
+
+    async function load(demonId, isReadOnly = false) {
+        const container = document.getElementById('level-skillsets');
+        if (!container) return;
+        const request = ++loadSequence;
+        restoreEditorFocus = false;
+        if (dialog.open) dialog.close();
+        currentLevelId = demonId;
+        readOnly = Boolean(isReadOnly);
+        votingData = null;
+        hideDescriptions();
+        hideDescriptions = () => {};
+        container.hidden = true;
+        container.innerHTML = '';
+        try {
+            const res = await fetch(`/api/demons/${encodeURIComponent(demonId)}/skillsets`);
+            const data = await res.json();
+            if (request !== loadSequence) return;
+            if (!res.ok) throw new Error(data.error || 'Could not load skill sets.');
+            render(container, data);
+        } catch (err) {
+            if (request === loadSequence) {
+                container.hidden = true;
+                container.innerHTML = '';
+                console.warn('Could not load level skill sets:', err);
+            }
+        }
+    }
+
+    document.addEventListener('pointerdown', event => {
+        if (!document.getElementById('level-skillsets')?.contains(event.target)) hideDescriptions();
+    });
+    window.addEventListener('resize', () => hideDescriptions());
+    return { load };
+})();
+
         const isImpossibleList = window.WBDLList.id === 'impossible';
 
         const embedParams = new URLSearchParams(window.location.search);
@@ -2033,6 +2296,7 @@
             document.getElementById('demon-author').innerText = data.author;
             document.getElementById('level-id-tag').innerText = `ID: ${data.level_id}`;
             renderLevelMeta(data);
+            levelSkillsets.load(data.id, Boolean(timeMachineDate || data.time_machine_snapshot));
             syncBannerAdminButton();
 
             document.getElementById('play-link').href = `https://web-dashers.github.io/?id=${data.level_id}`;

@@ -334,6 +334,7 @@
 
     <script src="/nav.js"></script>
     <script>
+        const skillsetLabels = [{"id":"wave","label":"Wave"},{"id":"medium","label":"Medium"},{"id":"long","label":"Long"},{"id":"xl","label":"XL"},{"id":"xxl","label":"XXL"},{"id":"circles","label":"Circles"},{"id":"clicksync","label":"Clicksync"},{"id":"fast-paced","label":"Fast-Paced"},{"id":"timings","label":"Timings"},{"id":"chokepoints","label":"Chokepoints"},{"id":"unbalanced","label":"Unbalanced"},{"id":"learny","label":"Learny"},{"id":"memory","label":"Memory"},{"id":"high-cps","label":"High CPS"},{"id":"gimmicky","label":"Gimmicky"},{"id":"flow","label":"Flow"},{"id":"slow-paced","label":"Slow-Paced"},{"id":"nerve-control","label":"Nerve Control"},{"id":"cube","label":"Cube"},{"id":"ship","label":"Ship"},{"id":"ball","label":"Ball"},{"id":"ufo","label":"UFO"},{"id":"robot","label":"Robot"},{"id":"spider","label":"Spider"},{"id":"duals","label":"Duals"},{"id":"swing","label":"Swing"},{"id":"overall","label":"Overall"}];
         const notificationSettings = {
             submissionNotifications: false,
             discordPing: false,
@@ -490,6 +491,7 @@
                ${escapeHtml(rec.username)}
             </a><br>
                         <span>${escapeHtml(rec.demon_name)} (${escapeHtml(rec.percentage)}%)</span><br>
+                        ${rec.skillsets?.length ? `<span style="color:var(--text-muted);font-size:.86em;">Skill sets: ${skillsetLabels.filter(tag => rec.skillsets.includes(tag.id)).map(tag => tag.label).join(', ')}</span><br>` : ''}
                         ${rec.enjoyment_rating ? `<span style="color:var(--text-muted);font-size:0.86em;">Enjoyment: ${escapeHtml(rec.enjoyment_rating)}/10</span><br>` : ''}
                         <a href="${escapeHtml(rec.video_url)}" target="_blank" rel="noopener" class="video-link">View Video</a>
                     </div>

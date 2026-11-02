@@ -65,7 +65,7 @@
           "iconPath": "/assets/badges/badge-7.png"
         }
       ],
-      "scope": "global"
+      "scope": "list"
     },
     {
       "id": "top-level-completion",
@@ -125,7 +125,7 @@
           "iconPath": "/assets/badges/badge-10.png"
         }
       ],
-      "scope": "global"
+      "scope": "list"
     },
     {
       "id": "contributor",

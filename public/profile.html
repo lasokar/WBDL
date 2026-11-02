@@ -253,15 +253,6 @@
             color: #00e676;
         }
 
-        .back-link {
-            display: inline-block;
-            margin-top: 20px;
-            color: var(--text-muted);
-            text-decoration: none;
-            font-size: 0.9em;
-        }
-        .back-link:hover { color: var(--text); }
-
         .leaderboard-pos {
             position: absolute;
             top: 16px;
@@ -375,6 +366,163 @@
             border-radius: var(--radius);
             padding: 22px;
             margin-bottom: 22px;
+        }
+
+        #progress-section[hidden],
+        #profile-skillsets-section[hidden] {
+            display: none !important;
+        }
+
+        #profile-skillsets-section > .section-head {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+            align-items: start;
+        }
+
+        #profile-skillsets-title {
+            justify-self: start;
+        }
+
+        .profile-skillsets-controls {
+            display: contents;
+        }
+
+        .profile-skillsets-scroll {
+            overflow-x: auto;
+            scrollbar-width: thin;
+        }
+
+        .profile-skillsets-chart {
+            min-width: 620px;
+        }
+
+        .profile-skillsets-chart svg {
+            display: block;
+            width: 100%;
+            height: auto;
+            pointer-events: none;
+        }
+
+        .profile-skillsets-filter {
+            display: flex;
+            justify-self: end;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+            white-space: nowrap;
+            color: var(--text-muted);
+            font-size: .86em;
+            font-weight: 700;
+        }
+
+        .profile-skillsets-chart[hidden] {
+            display: none !important;
+        }
+
+        .profile-skillsets-toggle {
+            position: relative;
+            justify-self: center;
+            width: fit-content;
+            min-height: 28px;
+            margin: 0;
+            padding: 0;
+            border: none;
+            border-radius: 0;
+            background: transparent;
+            color: var(--text-muted);
+            display: inline-flex;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 7px;
+            font-family: var(--font-body);
+            font-size: .86em;
+            font-weight: 700;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .profile-skillsets-toggle input {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: 0;
+            opacity: 0;
+        }
+
+        .profile-skillsets-toggle input:focus-visible + img {
+            outline: 2px solid var(--text-muted);
+            outline-offset: 3px;
+        }
+
+        .profile-skillsets-toggle img {
+            width: 28px;
+            height: 28px;
+            min-width: 28px;
+            min-height: 28px;
+            max-width: 28px;
+            max-height: 28px;
+            object-fit: contain;
+            image-rendering: auto;
+            pointer-events: none;
+            display: block;
+            flex: 0 0 28px;
+            transition: transform 0.16s ease-in-out;
+        }
+
+        .profile-skillsets-toggle:active img {
+            transform: scale(0.92);
+        }
+
+        .profile-skillsets-toggle span {
+            pointer-events: none;
+            user-select: none;
+        }
+
+        @media (max-width: 620px) {
+            #profile-skillsets-section > .section-head {
+                grid-template-columns: minmax(0, 1fr) auto;
+                gap: 10px;
+            }
+
+            .profile-skillsets-toggle {
+                grid-column: 1 / -1;
+                grid-row: 2;
+            }
+
+            .profile-skillsets-filter {
+                grid-column: 2;
+                grid-row: 1;
+            }
+        }
+
+        .skillset-graph-grid {
+            fill: none;
+            stroke: var(--border);
+            stroke-width: 1;
+            vector-effect: non-scaling-stroke;
+        }
+
+        .skillset-graph-shape {
+            fill: var(--accent);
+            fill-opacity: .08;
+            stroke: var(--accent);
+            stroke-width: 3;
+            stroke-linejoin: round;
+            vector-effect: non-scaling-stroke;
+            pointer-events: none;
+        }
+
+        .skillset-graph-label {
+            fill: var(--text);
+            font: 22px var(--font-body);
+        }
+
+        .skillset-graph-point {
+            fill: var(--surface);
+            stroke: var(--accent);
+            stroke-width: 2;
+            vector-effect: non-scaling-stroke;
         }
 
         .completed-list {
@@ -935,12 +1083,39 @@
                 <div id="completed-levels" class="completed-list"></div>
             </div>
 
-            <div class="section-card">
+            <div class="section-card" id="progress-section" hidden>
                 <div class="section-head">
                     <h3 style="margin: 0;">Progress On</h3>
                 </div>
                 <div id="progress-list"></div>
             </div>
+
+            <section class="section-card" id="profile-skillsets-section" aria-labelledby="profile-skillsets-title" hidden>
+                <div class="section-head">
+                    <h3 id="profile-skillsets-title" style="margin: 0;">Skill Sets</h3>
+                    <div class="profile-skillsets-controls">
+                        <label class="profile-skillsets-toggle">
+                            <input type="checkbox" id="profile-skillsets-adjust" checked onchange="setSkillsetDifficulty(this.checked)">
+                            <img id="profile-skillsets-adjust-image" src="/assets/GJ_checkOn_001.png" alt="" aria-hidden="true">
+                            <span>Adjust for difficulty</span>
+                        </label>
+                        <div class="profile-skillsets-filter">
+                            <label for="profile-skillsets-limit">Include:</label>
+                            <select id="profile-skillsets-limit" class="completed-sort-select" onchange="setSkillsetLevelLimit(this.value)">
+                                <option value="all" selected>All (default)</option>
+                                <option value="100">Top 100</option>
+                                <option value="75">Top 75</option>
+                                <option value="50">Top 50</option>
+                                <option value="25">Top 25</option>
+                                <option value="10">Top 10</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="profile-skillsets-scroll">
+                    <div id="profile-skillsets-chart" class="profile-skillsets-chart"></div>
+                </div>
+            </section>
         </div>
 
         <div id="error-display" style="display: none; text-align: center; margin-top: 50px;">
@@ -948,7 +1123,6 @@
             <p>The player you are looking for doesn't exist...</p>
         </div>
 
-        <a href="/" class="back-link">Return to List</a>
     </main>
 
     <div class="completion-modal-overlay" id="completion-modal-overlay" aria-hidden="true">
@@ -1495,6 +1669,10 @@
         let completedFilterMode = 'all';
         let hardestRecordCache = null;
         let currentProfileData = null;
+        let skillsetLevelLimit = 'all';
+        let skillsetAdjustForDifficulty = true;
+        let skillsetGraphState = null;
+        let skillsetGraphAnimation = null;
         let moderationPanelData = null;
         let pendingModerationAction = null;
 
@@ -2264,6 +2442,122 @@
             if (event.target === moderationOverlay) closeModerationPanel();
         });
 
+        function setSkillsetLevelLimit(value) {
+            const allowed = ['all', '100', '75', '50', '25', '10'];
+            skillsetLevelLimit = allowed.includes(String(value)) ? String(value) : 'all';
+            renderProfileSkillsets(currentProfileData?.skillsets);
+        }
+
+        function setSkillsetDifficulty(enabled) {
+            skillsetAdjustForDifficulty = Boolean(enabled);
+            renderProfileSkillsets(currentProfileData?.skillsets);
+        }
+
+        function renderProfileSkillsets(data) {
+            const section = document.getElementById('profile-skillsets-section');
+            const chart = document.getElementById('profile-skillsets-chart');
+            document.getElementById('profile-skillsets-limit').value = skillsetLevelLimit;
+            document.getElementById('profile-skillsets-adjust').checked = skillsetAdjustForDifficulty;
+            document.getElementById('profile-skillsets-adjust-image').src = skillsetAdjustForDifficulty
+                ? '/assets/GJ_checkOn_001.png' : '/assets/GJ_checkOff_001.png';
+            const included = skillsetLevelLimit === 'all' ? data : data?.presets?.[skillsetLevelLimit];
+            const taggedLevels = Math.max(0, Number(included?.taggedLevels) || 0);
+            const axes = (Array.isArray(included?.axes) ? included.axes : []).map((axis, index) => ({
+                id: String(axis.id || index),
+                label: String(axis.label || ''),
+                count: Math.max(0, Math.min(taggedLevels, Number(axis.count) || 0)),
+                score: Math.max(0, Number(skillsetAdjustForDifficulty ? axis.score ?? axis.count : axis.count) || 0),
+                percentage: 0
+            }));
+            const strongestScore = Math.max(0, ...axes.map(axis => axis.score));
+            for (const axis of axes) {
+                axis.percentage = strongestScore ? Math.round(100 * axis.score / strongestScore) : 0;
+            }
+            section.hidden = !data?.taggedLevels || !Array.isArray(data?.axes) || !data.axes.some(axis => axis.count > 0);
+            chart.hidden = taggedLevels === 0 || axes.length < 3 || !axes.some(axis => axis.count > 0);
+            if (skillsetGraphAnimation !== null) {
+                cancelAnimationFrame(skillsetGraphAnimation);
+                skillsetGraphAnimation = null;
+            }
+            if (section.hidden || chart.hidden) {
+                chart.innerHTML = '';
+                skillsetGraphState = null;
+                return;
+            }
+
+            const centerX = 550;
+            const centerY = 470;
+            const radius = 315;
+            const ringCount = 6;
+            const minimumRadius = radius / ringCount;
+            const axisDistance = axis => Math.max(minimumRadius, strongestScore ? radius * axis.score / strongestScore : 0);
+            const point = (index, distance) => {
+                const angle = -Math.PI / 2 + 2 * Math.PI * index / axes.length;
+                return { x: centerX + Math.cos(angle) * distance, y: centerY + Math.sin(angle) * distance };
+            };
+            const coordinates = (index, distance) => {
+                const p = point(index, distance);
+                return `${p.x.toFixed(2)},${p.y.toFixed(2)}`;
+            };
+            const axisSummary = axis => `${axis.label}: ${axis.count} level${axis.count === 1 ? '' : 's'} (${axis.percentage}% of strongest skill set)`;
+            const signature = axes.map(axis => axis.id).join('|');
+            if (!skillsetGraphState || skillsetGraphState.signature !== signature || !chart.contains(skillsetGraphState.svg)) {
+                const rings = Array.from({ length: ringCount }, (_, ring) => `<polygon class="skillset-graph-grid" points="${axes.map((_, index) => coordinates(index, radius * (ring + 1) / ringCount)).join(' ')}"/>`).join('');
+                const spokes = axes.map((_, index) => {
+                    const p = point(index, radius);
+                    return `<line class="skillset-graph-grid" x1="${centerX}" y1="${centerY}" x2="${p.x.toFixed(2)}" y2="${p.y.toFixed(2)}"/>`;
+                }).join('');
+                const shape = axes.map((_, index) => coordinates(index, 0)).join(' ');
+                const axisLabels = axes.map((axis, index) => {
+                    const label = point(index, radius + 32);
+                    const anchor = Math.abs(label.x - centerX) < 12 ? 'middle' : label.x > centerX ? 'start' : 'end';
+                    return `<g class="skillset-graph-axis">
+                        <circle class="skillset-graph-point" cx="${centerX}" cy="${centerY}" r="4.5"/>
+                        <text class="skillset-graph-label" x="${label.x.toFixed(2)}" y="${label.y.toFixed(2)}" text-anchor="${anchor}" dominant-baseline="middle">${escapeHtml(axis.label)}</text>
+                    </g>`;
+                }).join('');
+                chart.innerHTML = `<svg viewBox="0 90 1100 760" role="img" aria-label="Skill-set distribution for included completions" aria-describedby="skillset-graph-description">
+                    <desc id="skillset-graph-description"></desc>
+                    ${rings}${spokes}<polygon class="skillset-graph-shape" points="${shape}"/>${axisLabels}
+                </svg>`;
+                skillsetGraphState = {
+                    signature,
+                    svg: chart.querySelector('svg'),
+                    shape: chart.querySelector('.skillset-graph-shape'),
+                    dots: [...chart.querySelectorAll('.skillset-graph-point')],
+                    distances: axes.map(() => 0)
+                };
+            }
+            const state = skillsetGraphState;
+            const weightingDescription = skillsetAdjustForDifficulty
+                ? 'Completions are weighted with the exponential list-points formula.'
+                : 'Every included completion has equal weight.';
+            state.svg.querySelector('desc').textContent = `${weightingDescription} Values are relative to your strongest skill set. ${axes.map(axisSummary).join('; ')}`;
+            const startDistances = state.distances.slice();
+            const targetDistances = axes.map(axisDistance);
+            const draw = distances => {
+                state.distances = distances;
+                state.shape.setAttribute('points', distances.map((distance, index) => coordinates(index, distance)).join(' '));
+                state.dots.forEach((dot, index) => {
+                    const p = point(index, distances[index]);
+                    dot.setAttribute('cx', p.x.toFixed(2));
+                    dot.setAttribute('cy', p.y.toFixed(2));
+                });
+            };
+            if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+                draw(targetDistances);
+                return;
+            }
+            const startedAt = performance.now();
+            const animate = now => {
+                const progress = Math.max(0, Math.min(1, (now - startedAt) / 650));
+                const eased = progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
+                draw(targetDistances.map((target, index) => startDistances[index] + (target - startDistances[index]) * eased));
+                skillsetGraphAnimation = progress < 1 ? requestAnimationFrame(animate) : null;
+            };
+            skillsetGraphAnimation = requestAnimationFrame(animate);
+        }
+
         async function loadProfile() {
             const params = new URLSearchParams(window.location.search);
             const username = params.get('user');
@@ -2285,6 +2579,7 @@
                 renderProfileBadges(data.badges || []);
                 setupModerationButton(data);
                 document.getElementById('profile-display').style.display = 'block';
+                renderProfileSkillsets(data.skillsets);
 
                 if (isImpossibleList) {
                     document.getElementById('completed-section').style.display = 'none';
@@ -2371,7 +2666,7 @@
                 if (filterSelect) filterSelect.value = completedFilterMode;
 
                 const completedListWorthy = completed.filter(r => parseInt(r.position, 10) <= 150);
-                const progress = records.filter(r => parseInt(r.percentage, 10) !== 100);
+                const progress = records.filter(r => Number(r.percentage) > 0 && Number(r.percentage) < 100);
 
                 document.getElementById('demon-count').innerText = completedListWorthy.length;
 
@@ -2387,8 +2682,9 @@
                 renderCompletedLevels();
 
                 const progressContainer = document.getElementById('progress-list');
+                document.getElementById('progress-section').hidden = progress.length === 0;
                 if (progress.length === 0) {
-                    progressContainer.innerHTML = "<div class='section-empty'>No progress records.</div>";
+                    progressContainer.innerHTML = '';
                 } else {
                     progressContainer.innerHTML = progress.map(r => {
                         const is100 = parseInt(r.percentage, 10) === 100;
