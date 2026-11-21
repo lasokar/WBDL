@@ -2,11 +2,11 @@
     "crons": [
         {
             "path": "/api/discord/sync",
-            "schedule": "0 0 * * *"
+            "schedule": "* * * * *"
         },
         {
             "path": "/api/leaderboard/top1-check",
-            "schedule": "0 0 * * *"
+            "schedule": "* * * * *"
         }
     ],
     "framework": "express",
