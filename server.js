@@ -8,6 +8,12 @@ const dns = require('dns');
 const net = require('net');
 const http = require('http');
 const https = require('https');
+const { Readable } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
+const { promisify } = require('node:util');
+const { gzip, unzip } = require('node:zlib');
+const gzipLevelResponse = promisify(gzip);
+const unzipLevel = promisify(unzip);
 const axios = require('axios');
 const { randomBytes, randomInt, createHash, createHmac, createCipheriv, createDecipheriv, timingSafeEqual } = require('crypto');
 const ffmpeg = require('fluent-ffmpeg');
@@ -19,98 +25,88 @@ require('dotenv').config();
 const app = express();
 const lists = require('./public/list-config');
 const { sendListPage, htmlFiles } = require('./list-pages');
-const skillsets = (() => {
-    const descriptions = {
-        cube: 'This level has cube sections that make up a large portion of its difficulty.',
-        ship: 'This level has ship sections that make up a large portion of its difficulty.',
-        ball: 'This level has ball sections that make up a large portion of its difficulty.',
-        ufo: 'This level has UFO sections that make up a large portion of its difficulty.',
-        wave: 'This level has wave sections that make up a large portion of its difficulty.',
-        robot: 'This level has robot sections that make up a large portion of its difficulty.',
-        spider: 'This level has spider sections that make up a large portion of its difficulty.',
-        swing: 'This level has swing sections that make up a large portion of its difficulty.',
-        'nerve-control': 'This level tests your consistency and ability to handle stress near the end of the level.',
-        memory: 'This level requires remembering a complex path to complete, usually with several fakes, potential routes, and/or visual obscurity.',
-        learny: 'This level needs a significant time investment in order to understand its complex/unintuitive gameplay.',
-        duals: 'This level has duals that make up a large portion of its difficulty. Generally refers to asymmetrical duals.',
-        chokepoints: 'This level contains parts with very condensed difficulty in relation to the rest of the level.',
-        'high-cps': 'This level has several sections that require very fast (usually controlled) inputs.',
-        timings: 'This level tests your ability to perform many very precise inputs.',
-        flow: 'This level has many dynamic gameplay transitions throughout the level, forming a "smooth" and "flowy" type of gameplay.',
-        overall: 'This level has no specific skillset it tests, instead drawing on multiple skillsets in smaller proportion for its difficulty.',
-        gimmicky: 'This level primarily focuses on developing an experimental, unorthodox gameplay type.',
-        'fast-paced': 'This level has fast-moving sections (3x or 4x speed) for the majority of the level.',
-        'slow-paced': 'This level has slower-moving sections for a large part of the level.',
-        long: 'This level is long in length (1–1:59 minutes).',
-        medium: 'This level is medium in length (30–59 seconds).',
-        xl: 'This level is extra long in length (2–2:59 minutes).',
-        xxl: 'This level is above 3 minutes in length.',
-        circles: 'This level features Nine Circles-style wave gameplay.',
-        clicksync: 'This level has inputs that closely follow the rhythm and sounds of the music.',
-        unbalanced: 'This level has a large difference in difficulty between its easier and harder sections.'
-    };
-    const definitions = [
-        ['wave', 'Wave', 'Gamemodes'], ['medium', 'Medium', 'Length'],
-        ['long', 'Long', 'Length'], ['xl', 'XL', 'Length'], ['xxl', 'XXL', 'Length'],
-        ['circles', 'Circles', 'Gameplay'], ['clicksync', 'Clicksync', 'Gameplay'],
-        ['fast-paced', 'Fast-Paced', 'Gameplay'], ['timings', 'Timings', 'Gameplay'],
-        ['chokepoints', 'Chokepoints', 'Gameplay'], ['unbalanced', 'Unbalanced', 'Gameplay'],
-        ['learny', 'Learny', 'Gameplay'], ['memory', 'Memory', 'Gameplay'],
-        ['high-cps', 'High CPS', 'Gameplay'], ['gimmicky', 'Gimmicky', 'Gameplay'],
-        ['flow', 'Flow', 'Gameplay'], ['slow-paced', 'Slow-Paced', 'Gameplay'],
-        ['nerve-control', 'Nerve Control', 'Gameplay'], ['cube', 'Cube', 'Gamemodes'],
-        ['ship', 'Ship', 'Gamemodes'], ['ball', 'Ball', 'Gamemodes'], ['ufo', 'UFO', 'Gamemodes'],
-        ['robot', 'Robot', 'Gamemodes'], ['spider', 'Spider', 'Gamemodes'], ['duals', 'Duals', 'Gamemodes'],
-        ['swing', 'Swing', 'Gamemodes'], ['overall', 'Overall', 'Gameplay']
-    ].map(([id, label, group]) => ({ id, label, group, description: descriptions[id] }));
-    const allowed = new Set(definitions.map(tag => tag.id));
-    const lengths = new Set(['medium', 'long', 'xl', 'xxl']);
+const skillsets = require('./public/skillsets');
 
-    function normalize(values) {
-        if (!Array.isArray(values) || values.length > definitions.length
-            || values.some(id => typeof id !== 'string' || !allowed.has(id))) {
-            throw new Error('Choose skill sets from the available options.');
+const CURRENT_RECORDS_SQL = `(
+    SELECT DISTINCT ON (list_type, demon_id, user_id)
+           id, list_type, demon_id, user_id, percentage, video_url, enjoyment_rating, accepted_position, skillsets, status, created_at
+    FROM records
+    WHERE status = 'accepted'
+    ORDER BY list_type, demon_id, user_id, id DESC
+)`;
+
+const COMPLETION_PLACES_SQL = `(
+    WITH first_clears AS (
+        SELECT r.list_type, r.demon_id, r.user_id,
+               MIN(r.id) AS first_record_id,
+               MIN(r.id) FILTER (WHERE r.verification_id IS NOT NULL) AS verification_record_id
+        FROM records r
+        JOIN users u ON u.id = r.user_id
+        WHERE r.status = 'accepted' AND r.percentage = 100
+          AND COALESCE(u.leaderboard_banned, FALSE) = FALSE
+        GROUP BY r.list_type, r.demon_id, r.user_id
+    ), completions AS (
+        SELECT list_type, demon_id, user_id, first_record_id,
+               verification_record_id IS NOT NULL OR (
+                   COUNT(verification_record_id) OVER level = 0
+                   AND first_record_id = MIN(first_record_id) OVER level
+               ) AS is_verifier
+        FROM first_clears
+        WINDOW level AS (PARTITION BY list_type, demon_id)
+    )
+    SELECT list_type, demon_id, user_id,
+           CASE WHEN is_verifier THEN 0 ELSE
+               ROW_NUMBER() OVER (PARTITION BY list_type, demon_id, is_verifier ORDER BY first_record_id)
+           END AS completion_status
+    FROM completions
+)`;
+
+const pool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: { rejectUnauthorized: false }
+});
+const levelCache = createLevelCache(pool);
+
+function readDemonId(value) {
+    const id = Number(value);
+    return /^[1-9]\d*$/.test(String(value)) && id <= 2147483647 ? id : null;
+}
+
+const levelDataPath = '/api/demons/:id/level-data';
+app.options(levelDataPath, cors());
+app.get(levelDataPath, cors(), async (req, res) => {
+    const demonId = readDemonId(req.params.id);
+    if (!demonId) return res.status(400).json({ error: 'Invalid WBDL level ID.' });
+
+    try {
+        const level = await levelCache.getCachedLevel(demonId);
+        if (!level) return res.status(404).json({ error: 'WBDL level not found.' });
+        const cachedData = level.responseGzip || level.levelString;
+        if (!cachedData) {
+            res.set('Cache-Control', 'no-store');
+            return res.status(503).json({ error: 'This WBDL level has no cached copy yet.' });
         }
-        const selected = new Set(values);
-        if ([...selected].filter(id => lengths.has(id)).length > 1) throw new Error('Choose at most one length tag.');
-        if (selected.has('fast-paced') && selected.has('slow-paced')) throw new Error('Choose either Fast-Paced or Slow-Paced.');
-        return definitions.filter(tag => selected.has(tag.id)).map(tag => tag.id);
+
+        res.set('Cache-Control', 'public, max-age=0, must-revalidate');
+        if (cachedData.length < 4_000_000) return res.json(level);
+
+        res.type('json');
+        if (req.method === 'HEAD') return res.end();
+        const payload = Buffer.from(JSON.stringify(level));
+        function* chunks() {
+            for (let offset = 0; offset < payload.length; offset += 64 * 1024) {
+                yield payload.subarray(offset, offset + 64 * 1024);
+            }
+        }
+        await pipeline(Readable.from(chunks()), res);
+    } catch (err) {
+        console.error('Cached level read failed:', err);
+        if (!res.headersSent && !res.destroyed) {
+            return res.status(500).json({ error: 'Could not load the cached level.' });
+        }
     }
+});
 
-    function summarize(records, viewerId = null) {
-        const latest = new Map();
-        for (const record of records) {
-            if (record.status !== 'accepted' || record.voter_banned || record.voter_disabled) continue;
-            const userId = Number(record.user_id);
-            if (!Number.isInteger(userId) || userId < 1) continue;
-            const previous = latest.get(userId);
-            if (!previous || Number(record.id) > Number(previous.id)) latest.set(userId, record);
-        }
-        const counts = new Map(definitions.map(tag => [tag.id, 0]));
-        let voters = 0;
-        for (const record of latest.values()) {
-            const ballot = [...new Set((Array.isArray(record.skillsets) ? record.skillsets : []).filter(id => allowed.has(id)))];
-            if (!ballot.length) continue;
-            voters += 1;
-            for (const id of ballot) counts.set(id, counts.get(id) + 1);
-        }
-        const tags = definitions.map((tag, index) => ({
-            ...tag, votes: counts.get(tag.id),
-            percentage: voters ? Math.round(100 * counts.get(tag.id) / voters) : 0,
-            common: voters > 0 && counts.get(tag.id) * 2 >= voters,
-            order: index
-        })).filter(tag => tag.votes > 0).sort((a, b) => b.votes - a.votes || a.order - b.order);
-        const common = tags.filter(tag => tag.common && tag.group !== 'Length');
-        const lengthTags = tags.filter(tag => tag.group === 'Length');
-        // A tied length vote does not assign two conflicting length tags.
-        if (lengthTags[0]?.common && (!lengthTags[1] || lengthTags[0].votes > lengthTags[1].votes)) common.push(lengthTags[0]);
-        common.sort((a, b) => b.votes - a.votes || a.order - b.order);
-        const mine = latest.get(Number(viewerId));
-        return { voters, tags, common, canVote: Boolean(mine), myVotes: mine ? mine.skillsets || [] : [], loggedIn: Boolean(viewerId) };
-    }
-
-    return { definitions, normalize, summarize };
-})();
 app.use(cors({
     origin: ['https://webdemonlist.org', 'https://impossible.webdemonlist.org', 'https://challenge.webdemonlist.org'],
     credentials: true
@@ -126,12 +122,6 @@ app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 const { Resend } = require('resend');
 const QRCode = require('qrcode');
 const resend = new Resend(process.env.RESEND_API_KEY);
-
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false }
-});
-
 
 const TWO_FACTOR_CODE_TTL_MS = 10 * 60 * 1000;
 const TWO_FACTOR_RESEND_COOLDOWN_MS = 45 * 1000;
@@ -681,7 +671,7 @@ function parseTimeMachineDate(value) {
     const selected = new Date(`${raw}T23:59:59.999Z`);
     const now = new Date();
 
-    if (Number.isNaN(selected.getTime()) || selected > now) return null;
+    if (Number.isNaN(selected.getTime()) || selected.toISOString().slice(0, 10) !== raw || raw > now.toISOString().slice(0, 10)) return null;
     return selected;
 }
 
@@ -838,8 +828,23 @@ function undoHistoricalMove(rows, log) {
 }
 
 
-async function queryCurrentDemonSnapshotRows(list) {
+const effectiveRecordDateSql = (record, placement) => `CASE
+    WHEN ${record}.percentage IS DISTINCT FROM 100 THEN ${record}.created_at
+    WHEN ${record}.verification_id IS NOT NULL THEN COALESCE(${placement}, ${record}.created_at)
+    ELSE GREATEST(${record}.created_at, ${placement})
+END`;
+
+async function queryCurrentDemonSnapshotRows(list, targetDate = null) {
     const result = await pool.query(`
+        WITH placements AS (
+            SELECT demon_id, list_type, MIN(created_at) AS placed_at
+            FROM changelog WHERE change_type = 'added' AND list_type = $1
+            GROUP BY demon_id, list_type
+        ), dated_records AS (
+            SELECT r.*, ${effectiveRecordDateSql('r', 'p.placed_at')} AS effective_created_at
+            FROM records r LEFT JOIN placements p USING (demon_id, list_type)
+            WHERE r.list_type = $1
+        )
         SELECT 
             d.id, d.name, d.author, d.position, d.level_id, d.requirement, d.list_type,
             d.showcase_url, d.banner_url, d.banner_image_updated_at, COALESCE(d.banner_preview_time, 0) AS banner_preview_time,
@@ -848,13 +853,15 @@ async function queryCurrentDemonSnapshotRows(list) {
                 WHEN $1 = 'impossible' THEN d.showcase_url
                 ELSE (
                     SELECT r.video_url 
-                    FROM records r
+                    FROM dated_records r
                     JOIN users ru ON ru.id = r.user_id
                     WHERE r.demon_id = d.id 
-                      AND r.status = 'accepted' 
+                      AND r.status = 'accepted'
+                      AND ($2::timestamptz IS NULL OR r.effective_created_at <= $2::timestamptz) 
+                      AND r.list_type = d.list_type
                       AND r.percentage = 100
                       AND COALESCE(ru.leaderboard_banned, FALSE) = FALSE
-                    ORDER BY r.id ASC 
+                    ORDER BY (r.verification_id IS NOT NULL) DESC, r.id ASC
                     LIMIT 1
                 )
             END AS showcase_link,
@@ -862,10 +869,12 @@ async function queryCurrentDemonSnapshotRows(list) {
                 WHEN $1 = 'impossible' THEN d.showcase_url
                 ELSE (
                     SELECT r.video_url
-                    FROM records r
+                    FROM dated_records r
                     JOIN users ru ON ru.id = r.user_id
                     WHERE r.demon_id = d.id
                       AND r.status = 'accepted'
+                      AND ($2::timestamptz IS NULL OR r.effective_created_at <= $2::timestamptz)
+                      AND r.list_type = d.list_type
                       AND r.percentage = 100
                       AND r.verification_id IS NOT NULL
                       AND COALESCE(ru.leaderboard_banned, FALSE) = FALSE
@@ -876,10 +885,10 @@ async function queryCurrentDemonSnapshotRows(list) {
             COALESCE(
                 (
                     SELECT json_agg(json_build_object('percentage', r.percentage))
-                    FROM records r
+                    FROM (SELECT DISTINCT ON (list_type, demon_id, user_id) * FROM dated_records WHERE status = 'accepted' AND ($2::timestamptz IS NULL OR effective_created_at <= $2::timestamptz) ORDER BY list_type, demon_id, user_id, id DESC) r
                     JOIN users ru ON ru.id = r.user_id
                     WHERE r.demon_id = d.id
-                      AND r.status = 'accepted'
+                      AND r.list_type = d.list_type
                       AND COALESCE(ru.leaderboard_banned, FALSE) = FALSE
                 ),
                 '[]'::json
@@ -887,7 +896,7 @@ async function queryCurrentDemonSnapshotRows(list) {
         FROM demons d 
         WHERE d.list_type = $1
         ORDER BY d.position ASC
-    `, [list]);
+    `, [list, targetDate]);
 
     return result.rows;
 }
@@ -1101,11 +1110,12 @@ async function findActiveVideoReuse(db, videoKey, {
     excludeRecordId = null,
     excludeVerificationId = null,
     allowOwnUserId = null,
+    allowOwnLevel = null,
 } = {}) {
     const allowedOwnUserId = allowOwnUserId == null ? null : Number(allowOwnUserId);
 
     const recordResult = await db.query(`
-        SELECT id, user_id, video_url
+        SELECT id, user_id, demon_id, video_url
         FROM records
         WHERE status IN ('pending', 'accepted', 'rejected')
           AND video_url IS NOT NULL
@@ -1117,6 +1127,8 @@ async function findActiveVideoReuse(db, videoKey, {
         const normalized = normalizeVideoSubmission(row.video_url);
         if (!normalized || normalized.key !== videoKey) continue;
         if (allowedOwnUserId !== null && Number(row.user_id) === allowedOwnUserId) continue;
+        if (allowOwnLevel && Number(row.user_id) === allowOwnLevel.userId
+            && Number(row.demon_id) === allowOwnLevel.demonId) continue;
         return { type: 'record', id: row.id, userId: row.user_id };
     }
 
@@ -1274,6 +1286,34 @@ async function createInboxNotification(db, {
     `, [userId, actorId, recordId, type, reason, listType, subject, body, senderName]);
 }
 
+async function notifyRecordDecision(db, {
+    userId, actorId, recordId, percentage, demonName, status, listType, detail,
+}) {
+    const detailLabel = status === 'accepted' ? 'Note from moderator' : 'Reason';
+    const body = `Your **${percentage}%** record for **${demonName}** was ${status}.`
+        + (detail ? `\n\n**${detailLabel}:** ${detail}` : '');
+    const result = await createInboxNotification(db, {
+        userId, actorId, recordId, type: status, reason: detail || null, listType,
+        subject: `Record ${status}: ${demonName}`,
+        body,
+    });
+    return result?.rows[0]?.id ?? null;
+}
+
+async function finishRecordReview(userId, list, notificationId) {
+    const delivery = notificationId && app.locals.deliverDiscordRecordDecision(notificationId)
+        .catch(err => console.error('Discord record decision delivery error:', err));
+    try {
+        const sync = await syncLeaderboardTopOne(list);
+        for (const affectedUserId of new Set([userId, ...(sync.changedUserIds || [])])) {
+            if (affectedUserId) await evaluateUserBadges(affectedUserId, list);
+        }
+    } catch (err) {
+        console.error('Record review badge refresh error:', err);
+    }
+    await delivery;
+}
+
 
 async function logModerationAction(db, {
     moderatorId,
@@ -1313,7 +1353,6 @@ async function notifySubmissionSubscribers({
     videoUrl,
     enjoymentRating = null,
     listType = 'primary',
-    isUpdate = false,
 }) {
     try {
         const detailsResult = await pool.query(`
@@ -1329,12 +1368,11 @@ async function notifySubmissionSubscribers({
         const details = detailsResult.rows[0];
         if (!details) return;
 
-        const actionLabel = isUpdate ? 'updated a record submission' : 'submitted a new record';
-        const subject = `${isUpdate ? 'Updated' : 'New'} record submission: ${details.demon_name}`;
+        const subject = `New record submission: ${details.demon_name}`;
         const enjoymentLine = enjoymentRating == null ? '' : `
 
 **Enjoyment:** ${enjoymentRating}/10`;
-        const body = `**${details.submitter_name}** ${actionLabel} for **${details.demon_name}** at **${percentage}%**.${enjoymentLine}`;
+        const body = `**${details.submitter_name}** submitted a new record for **${details.demon_name}** at **${percentage}%**.${enjoymentLine}`;
 
         await pool.query(`
             INSERT INTO notifications
@@ -1378,7 +1416,6 @@ async function notifySubmissionSubscribers({
                 videoUrl,
                 enjoymentRating,
                 listType,
-                isUpdate,
             }).catch(err => {
                 console.error('Discord submission notification error:', err);
             });
@@ -1484,10 +1521,9 @@ async function getCurrentLeaderboardLeader(db, list) {
                     END
                 ) AS total_points
             FROM users u
-            JOIN records r ON u.id = r.user_id
+            JOIN ${CURRENT_RECORDS_SQL} r ON u.id = r.user_id
             JOIN demons d ON r.demon_id = d.id
-            WHERE r.status = 'accepted'
-              AND r.list_type = $1
+            WHERE r.list_type = $1
               AND d.list_type = $1
               AND COALESCE(u.leaderboard_banned, FALSE) = FALSE
             GROUP BY u.id
@@ -1599,6 +1635,12 @@ async function getBadgeMetrics(userId, list, db = pool) {
                   AND COALESCE(vu.leaderboard_banned, FALSE) = FALSE
             ) AS verified_levels,
             (
+                SELECT COUNT(*)::int
+                FROM ${COMPLETION_PLACES_SQL} c
+                JOIN demons d ON d.id = c.demon_id AND d.list_type = c.list_type
+                WHERE c.user_id = $1 AND c.list_type = $2 AND c.completion_status = 1
+            ) AS first_victor_levels,
+            (
                 SELECT COUNT(DISTINCT r.demon_id)::int
                 FROM records r
                 JOIN demons d ON d.id = r.demon_id
@@ -1647,6 +1689,7 @@ async function getBadgeMetrics(userId, list, db = pool) {
         leaderboard_banned: Boolean(row.leaderboard_banned),
         completed_levels: Number(row.completed_levels) || 0,
         verified_levels: Number(row.verified_levels) || 0,
+        first_victor_levels: Number(row.first_victor_levels) || 0,
         completed_top_25: Number(row.completed_top_25) || 0,
         completed_top_10: Number(row.completed_top_10) || 0,
         completed_top_1: Number(row.completed_top_1) || 0,
@@ -1680,6 +1723,7 @@ function getBadgeMetricValue(metrics, requirement = {}) {
 const CHALLENGE_DISABLED_BADGE_GROUPS = new Set(['levels-completed', 'top-level-completion']);
 
 function isBadgeGroupAvailableOnList(groupId, list) {
+    if (list === 'impossible' && groupId === 'first-victor') return false;
     return list !== 'challenge' || !CHALLENGE_DISABLED_BADGE_GROUPS.has(String(groupId));
 }
 
@@ -1690,7 +1734,6 @@ function getBadgeListType(group, list) {
 function getStoredBadgeListType(badge, group) {
     const listType = String(badge?.listType || 'primary');
     if (group.scope === 'list') {
-        // Earlier global verification and leaderboard badges were earned on the Main List.
         return listType === 'global' ? 'primary' : listType;
     }
     return ['primary', 'global'].includes(listType) ? 'global' : null;
@@ -1862,11 +1905,12 @@ async function evaluateUserBadges(userId, list, db = pool) {
                 const tierId = Number(tier.id);
                 const stored = existing.get(`${group.id}:${tierId}:${badgeListType}`);
                 const verificationBadgeSuppressed = group.id === 'verified-levels' && metrics.leaderboard_banned;
+                const firstVictorBadgeSuppressed = group.id === 'first-victor' && !progressValue && !stored?.metadata?.manuallyGranted;
                 return {
                     ...tier,
                     id: tierId,
                     iconPath: tier.iconPath || group.iconPath || '/assets/icon.png',
-                    unlocked: !verificationBadgeSuppressed && Boolean(stored),
+                    unlocked: !verificationBadgeSuppressed && !firstVictorBadgeSuppressed && Boolean(stored),
                     unlockedAt: stored?.unlockedAt || stored?.unlocked_at || null,
                 };
             })
@@ -1907,7 +1951,7 @@ app.get('/api/demons', async (req, res) => {
             const minDateValue = await getTimeMachineMinDateValue(list);
 
             if (isTimeMachineDateAllowed(timeMachineDate, minDateValue)) {
-                const historicalRows = await buildHistoricalDemonSnapshot(currentRows, list, timeMachineDate);
+                const historicalRows = await buildHistoricalDemonSnapshot(await queryCurrentDemonSnapshotRows(list, timeMachineDate), list, timeMachineDate);
                 return res.json(historicalRows);
             }
         }
@@ -1944,7 +1988,7 @@ app.get('/register', (req, res) => {
 app.get('/demon/:id', (req, res) => {
     sendListPage(req, res, 'demon.html');
 });
-app.get('/submit', (req, res) => {
+app.get(['/submit', '/submission.html'], (req, res) => {
     sendListPage(req, res, 'submit.html');
 });
 app.get('/roulette', (req, res) => {
@@ -2073,10 +2117,10 @@ async function getProfileSkillsetSummary(db, userId, list) {
         SELECT r.id, r.user_id, r.demon_id, r.status, r.skillsets, d.position,
                COALESCE(u.leaderboard_banned, FALSE) AS voter_banned,
                COALESCE(u.account_disabled, FALSE) AS voter_disabled
-        FROM records r
+        FROM ${CURRENT_RECORDS_SQL} r
         JOIN demons d ON d.id = r.demon_id
         JOIN users u ON u.id = r.user_id
-        WHERE r.status = 'accepted' AND r.list_type = $2 AND d.list_type = $2
+        WHERE r.list_type = $2 AND d.list_type = $2
           AND EXISTS (
               SELECT 1 FROM records own
               WHERE own.user_id = $1 AND own.demon_id = r.demon_id
@@ -2089,7 +2133,7 @@ async function getProfileSkillsetSummary(db, userId, list) {
     const order = ['cube', 'ship', 'ball', 'ufo', 'wave', 'robot', 'spider',
         'nerve-control', 'gimmicky', 'memory', 'learny', 'duals', 'fast-paced',
         'chokepoints', 'high-cps', 'timings', 'overall', 'slow-paced', 'swing',
-        'flow', 'circles', 'clicksync', 'unbalanced'];
+        'flow', 'circles', 'clicksync', 'unbalanced', 'consistency'];
     const definitions = order.map(id => skillsets.definitions.find(tag => tag.id === id)).filter(Boolean);
     const includedTags = new Set(definitions.map(tag => tag.id));
     const levels = new Map();
@@ -2102,7 +2146,6 @@ async function getProfileSkillsetSummary(db, userId, list) {
         return {
             tags: skillsets.summarize(records).common
                 .filter(tag => includedTags.has(tag.id)).map(tag => tag.id),
-            // Use the same exponential base points as the leaderboard.
             weight: Number.isFinite(position) && position >= 1
                 ? 250 * Math.exp(-0.0263 * (position - 1)) : 0
         };
@@ -2223,7 +2266,7 @@ app.get('/api/leaderboard/top1-check', async (req, res) => {
     }
 });
 
-require('./discord')(app, pool);
+require('./discord')(app, pool, CURRENT_RECORDS_SQL);
 
 async function sendVerificationEmail(targetEmail, username, link) {
     await resend.emails.send({
@@ -2885,7 +2928,6 @@ app.post('/api/submit', validateSkillsetVotes, async (req, res) => {
 
     const client = await pool.connect();
     let savedRecordId = null;
-    let isUpdate = false;
     try {
         await client.query('BEGIN');
 
@@ -2935,49 +2977,27 @@ app.post('/api/submit', validateSkillsetVotes, async (req, res) => {
             }
         }
 
-        const existingRecord = await client.query(
-            `SELECT id, percentage FROM records
-             WHERE user_id = $1 AND demon_id = $2 AND list_type = $3 AND status != 'rejected'`,
-            [req.session.userId, demonId, list]
-        );
-
-        const activeRecord = existingRecord.rows[0] || null;
-        if (activeRecord && newPercent <= Number(activeRecord.percentage)) {
-            await client.query('ROLLBACK');
-            return res.status(400).json({
-                error: `You already have an active ${activeRecord.percentage}% record. New entries must be a higher percentage.`
-            });
-        }
-
         await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [normalizedVideo.key]);
         const canReuseOwnVideo = await canReuseOwnSubmissionVideo(client, req.session.userId);
         const reuse = await findActiveVideoReuse(client, normalizedVideo.key, {
-            excludeRecordId: activeRecord ? Number(activeRecord.id) : null,
             allowOwnUserId: canReuseOwnVideo ? req.session.userId : null,
+            allowOwnLevel: { userId: Number(req.session.userId), demonId: Number(demonId) },
         });
         if (reuse) {
             await client.query('ROLLBACK');
-            return res.json({ message: activeRecord ? "That video has already been used." : "That video has already been used." });
+            return res.status(409).json({ error: "That video has already been used." });
         }
 
-        if (activeRecord) {
-            savedRecordId = Number(activeRecord.id);
-            isUpdate = true;
-            await client.query(
-                `UPDATE records
-                 SET percentage = $1, video_url = $2, enjoyment_rating = $3, personal_placement = $4, submission_comments = $5, skillsets = COALESCE($6::text[], skillsets), status = 'pending'
-                 WHERE id = $7`,
-                [newPercent, normalizedVideo.cleanUrl, normalizedEnjoyment, normalizedPersonalPlacement, comments || null, req.skillsetVotes, savedRecordId]
-            );
-        } else {
-            const insertedRecord = await client.query(
-                `INSERT INTO records (user_id, demon_id, percentage, video_url, enjoyment_rating, personal_placement, submission_comments, list_type, skillsets, status)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::text[], '{}'::text[]), 'pending')
-                 RETURNING id`,
-                [req.session.userId, demonId, newPercent, normalizedVideo.cleanUrl, normalizedEnjoyment, normalizedPersonalPlacement, comments || null, list, req.skillsetVotes]
-            );
-            savedRecordId = Number(insertedRecord.rows[0].id);
-        }
+        const insertedRecord = await client.query(`
+            INSERT INTO records (user_id, demon_id, percentage, video_url, enjoyment_rating, personal_placement, submission_comments, list_type, skillsets, status, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text, COALESCE($9::text[], (
+                SELECT skillsets FROM records
+                WHERE user_id = $1 AND demon_id = $2 AND list_type = $8::text AND status = 'accepted'
+                ORDER BY id DESC LIMIT 1
+            ), '{}'::text[]), 'pending', NOW())
+            RETURNING id
+        `, [req.session.userId, demonId, newPercent, normalizedVideo.cleanUrl, normalizedEnjoyment, normalizedPersonalPlacement, comments || null, list, req.skillsetVotes]);
+        savedRecordId = Number(insertedRecord.rows[0].id);
 
         await client.query('COMMIT');
     } catch (err) {
@@ -2996,16 +3016,7 @@ app.post('/api/submit', validateSkillsetVotes, async (req, res) => {
         videoUrl: normalizedVideo.cleanUrl,
         enjoymentRating: normalizedEnjoyment,
         listType: list,
-        isUpdate,
     });
-
-    if (isUpdate) {
-        const leaderboardSync = await syncLeaderboardTopOne(list);
-        for (const changedUserId of leaderboardSync.changedUserIds || []) {
-            await evaluateUserBadges(changedUserId, list);
-        }
-        return res.json({ message: "Record updated and awaiting review!" });
-    }
 
     return res.json({ message: "Record submitted successfully!" });
 });
@@ -3099,7 +3110,7 @@ app.patch('/api/records/pending/:recordId', validateSkillsetVotes, async (req, r
         }
 
         const recordResult = await client.query(`
-            SELECT r.id, d.position, d.requirement, d.list_type
+            SELECT r.id, r.demon_id, d.position, d.requirement, d.list_type
             FROM records r
             JOIN demons d ON d.id = r.demon_id
             WHERE r.id = $1 AND r.user_id = $2 AND r.status = 'pending' AND r.list_type = $3
@@ -3131,6 +3142,7 @@ app.patch('/api/records/pending/:recordId', validateSkillsetVotes, async (req, r
         const reuse = await findActiveVideoReuse(client, normalizedVideo.key, {
             excludeRecordId: recordId,
             allowOwnUserId: canReuseOwnVideo ? req.session.userId : null,
+            allowOwnLevel: { userId: Number(req.session.userId), demonId: Number(record.demon_id) },
         });
         if (reuse) {
             await client.query('ROLLBACK');
@@ -3230,7 +3242,7 @@ app.post('/api/owner/users/:userId/badges', isOwner, async (req, res) => {
             .find(item => Number(item.id) === tierId);
         if (!group || !tier) return res.status(404).json({ error: 'Badge not found.' });
         if (!isBadgeGroupAvailableOnList(groupId, list)) {
-            return res.status(400).json({ error: 'This badge cannot be granted on the Challenge List.' });
+            return res.status(400).json({ error: 'This badge cannot be granted on this list.' });
         }
 
         const targetResult = await pool.query('SELECT id FROM users WHERE id = $1', [targetUserId]);
@@ -3736,27 +3748,38 @@ app.patch('/api/admin/users/:userId/records/:recordId', isAdmin, async (req, res
         return res.status(400).json({ error: "Enjoyment rating must be 1-10 and only applies to 100% records." });
     }
 
+    const client = await pool.connect();
+    let notificationId = null;
     try {
-        const [actorResult, targetResult] = await Promise.all([
-            pool.query('SELECT role FROM users WHERE id = $1', [req.session.userId]),
-            pool.query('SELECT role FROM users WHERE id = $1', [targetUserId]),
-        ]);
-        const targetRole = targetResult.rows[0]?.role;
-        if (!targetResult.rows.length) return res.status(404).json({ error: "User not found." });
-        if (!canModerateTargetRole(actorResult.rows[0]?.role, targetRole)) {
+        await client.query('BEGIN');
+        const roles = await client.query(`
+            SELECT actor.role AS actor_role, target.role AS target_role
+            FROM users actor CROSS JOIN users target
+            WHERE actor.id = $1 AND target.id = $2
+        `, [req.session.userId, targetUserId]);
+        if (!roles.rows.length) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: "User not found." });
+        }
+        if (!canModerateTargetRole(roles.rows[0].actor_role, roles.rows[0].target_role)) {
+            await client.query('ROLLBACK');
             return res.status(403).json({ error: "Only the owner can moderate staff members." });
         }
 
-        const recordResult = await pool.query(`
+        const recordResult = await client.query(`
             SELECT r.id, r.user_id, r.status AS old_status, d.name AS demon_name, d.position
             FROM records r
             JOIN demons d ON d.id = r.demon_id
             WHERE r.id = $1 AND r.user_id = $2 AND r.list_type = $3
+            FOR UPDATE OF r
         `, [recordId, targetUserId, list]);
         const record = recordResult.rows[0];
-        if (!record) return res.status(404).json({ error: "Record not found." });
+        if (!record) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: "Record not found." });
+        }
 
-        await pool.query(`
+        await client.query(`
             UPDATE records
             SET percentage = $1,
                 video_url = $2,
@@ -3766,37 +3789,51 @@ app.patch('/api/admin/users/:userId/records/:recordId', isAdmin, async (req, res
             WHERE id = $6
         `, [percentage, normalizedVideo.cleanUrl, enjoymentRating, status, record.position, recordId]);
 
-        if (record.old_status === 'pending' && ['accepted', 'rejected'].includes(status)) {
-            await logModerationAction(pool, {
-                moderatorId: req.session.userId,
-                submissionType: 'record',
-                decision: status,
+        if (status !== 'pending' && status !== record.old_status) {
+            if (record.old_status === 'pending') {
+                await logModerationAction(client, {
+                    moderatorId: req.session.userId,
+                    submissionType: 'record',
+                    decision: status,
+                    listType: list,
+                    submissionId: recordId,
+                    submitterId: targetUserId,
+                });
+            }
+            notificationId = await notifyRecordDecision(client, {
+                userId: targetUserId,
+                actorId: req.session.userId,
+                recordId,
+                percentage,
+                demonName: record.demon_name,
+                status,
                 listType: list,
-                submissionId: recordId,
-                submitterId: targetUserId,
+                detail: reason,
+            });
+        } else {
+            await createInboxNotification(client, {
+                userId: targetUserId,
+                actorId: req.session.userId,
+                recordId,
+                type: 'record_edited',
+                reason: reason || null,
+                listType: list,
+                subject: `Record edited: ${record.demon_name}`,
+                body: `A staff member edited your record for **${record.demon_name}**.\n\n- Percentage: **${percentage}%**\n- Status: **${status}**${enjoymentRating ? `\n- Enjoyment: **${enjoymentRating}/10**` : ''}${reason ? `\n\n**Reason:** ${reason}` : ''}`,
             });
         }
 
-        await createInboxNotification(pool, {
-            userId: targetUserId,
-            actorId: req.session.userId,
-            recordId,
-            type: 'record_edited',
-            reason: reason || null,
-            listType: list,
-            subject: `Record edited: ${record.demon_name}`,
-            body: `A staff member edited your record for **${record.demon_name}**.\n\n- Percentage: **${percentage}%**\n- Status: **${status}**${enjoymentRating ? `\n- Enjoyment: **${enjoymentRating}/10**` : ''}${reason ? `\n\n**Reason:** ${reason}` : ''}`,
-        });
-
-        const sync = await syncLeaderboardTopOne(list);
-        for (const userId of new Set([targetUserId, ...(sync.changedUserIds || [])])) {
-            if (userId) await evaluateUserBadges(userId, list);
-        }
-        res.json({ message: "Record updated." });
+        await client.query('COMMIT');
     } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
         console.error('Admin record edit error:', err);
-        res.status(500).json({ error: "Could not update record." });
+        return res.status(500).json({ error: "Could not update record." });
+    } finally {
+        client.release();
     }
+
+    await finishRecordReview(targetUserId, list, notificationId);
+    return res.json({ message: "Record updated." });
 });
 
 app.delete('/api/admin/users/:userId/records/:recordId', isAdmin, async (req, res) => {
@@ -3995,7 +4032,8 @@ app.get('/api/admin/pending', isMod, async (req, res) => {
 });
 
 app.post('/api/admin/update-record', isMod, async (req, res) => {
-    const { recordId, status, reason } = req.body;
+    const { recordId, status } = req.body;
+    const reason = cleanProfileText(req.body.reason, 1000);
     const note = cleanProfileText(req.body.note, 2000);
     const actorId = req.session.userId;
     const activeSubdomainList = req.currentList;
@@ -4007,6 +4045,7 @@ app.post('/api/admin/update-record', isMod, async (req, res) => {
     const client = await pool.connect();
     let targetUserId = null;
     let listType = activeSubdomainList;
+    let notificationId = null;
 
     try {
         await client.query('BEGIN');
@@ -4070,38 +4109,28 @@ app.post('/api/admin/update-record', isMod, async (req, res) => {
             submitterId: record.user_id,
         });
 
-        const accepted = status === 'accepted';
-        const body = accepted
-            ? `Your **${record.percentage}%** record for **${record.demon_name}** was accepted.${note ? `\n\n**Note from moderator:** ${note}` : ''}`
-            : `Your **${record.percentage}%** record for **${record.demon_name}** was rejected.${reason ? `\n\n**Reason:** ${reason}` : ''}`;
-
-        await createInboxNotification(client, {
+        notificationId = await notifyRecordDecision(client, {
             userId: record.user_id,
             actorId,
             recordId,
-            type: status,
-            reason: accepted ? (note || null) : (reason || null),
+            percentage: record.percentage,
+            demonName: record.demon_name,
+            status,
             listType: record.list_type,
-            subject: `Record ${status}: ${record.demon_name}`,
-            body,
+            detail: status === 'accepted' ? note : reason,
         });
 
         await client.query('COMMIT');
-
-        const sync = await syncLeaderboardTopOne(listType);
-        const affected = new Set([Number(targetUserId), ...(sync.changedUserIds || []).map(Number)]);
-        for (const userId of affected) {
-            if (userId) await evaluateUserBadges(userId, listType);
-        }
-
-        res.json({ message: `Record ${status}.` });
     } catch (err) {
         await client.query('ROLLBACK').catch(() => {});
         console.error(err);
-        res.status(500).json({ error: "Failed to update record" });
+        return res.status(500).json({ error: "Failed to update record" });
     } finally {
         client.release();
     }
+
+    await finishRecordReview(targetUserId, listType, notificationId);
+    return res.json({ message: `Record ${status}.` });
 });
 
 async function sendDiscordNotification(content, list = 'primary') {
@@ -4150,33 +4179,215 @@ async function sendDiscordNotification(content, list = 'primary') {
     return false;
 }
 
+const DOWNLOAD_URL = 'https://www.boomlings.com/database/downloadGJLevel22.php';
+const MAX_DOWNLOAD_BYTES = 12 * 1024 * 1024;
+const MAX_EXPANDED_LEVEL_BYTES = 96 * 1024 * 1024;
+
+function normalizeLevelId(value) {
+    const text = String(value ?? '').trim();
+    if (!/^\d{1,20}$/.test(text)) return null;
+    return text.replace(/^0+/, '') || null;
+}
+
+async function validateLevelString(levelString) {
+    let decoded = levelString;
+    if (/^[A-Za-z0-9+/_-]+={0,2}$/.test(levelString)) {
+        const bytes = Buffer.from(levelString, 'base64url');
+        decoded = (await unzipLevel(bytes, { maxOutputLength: MAX_EXPANDED_LEVEL_BYTES })).toString('utf8');
+    }
+    if (!/^k[A-Za-z]+\d+,/.test(decoded) || !decoded.includes(';')) {
+        throw new Error('The level server returned invalid gameplay data.');
+    }
+}
+
+async function downloadLevel(levelId) {
+    const source = new URL(DOWNLOAD_URL);
+    if (source.protocol !== 'https:' || source.username || source.password) {
+        throw new Error('The level download endpoint must be an HTTPS URL.');
+    }
+
+    const body = new URLSearchParams({ levelID: levelId, secret: 'Wmfd2893gb7' });
+    const response = await axios.post(source.href, body.toString(), {
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': '' },
+        responseType: 'arraybuffer',
+        timeout: 6500,
+        signal: AbortSignal.timeout(6500),
+        maxContentLength: MAX_DOWNLOAD_BYTES,
+        maxRedirects: 0,
+    });
+
+    const bodyBytes = Buffer.from(response.data);
+    const pairs = bodyBytes.toString('utf8').split('#', 1)[0].split(':');
+    if (pairs.length % 2 !== 0) return null;
+    const fields = new Map();
+    for (let index = 0; index + 1 < pairs.length; index += 2) {
+        fields.set(pairs[index], pairs[index + 1]);
+    }
+    const levelString = fields.get('4')?.trim();
+    if (normalizeLevelId(fields.get('1')) !== levelId || !levelString) return null;
+    await validateLevelString(levelString);
+
+    const compressed = await gzipLevelResponse(bodyBytes);
+    return compressed.toString('base64');
+}
+
+function createLevelCache(db) {
+    async function cacheLevel(client, { demonId, list = null, refresh = false }) {
+        const { rows: [lock] } = await client.query(
+            "SELECT pg_try_advisory_xact_lock(hashtext('wbdl-level-cache'), $1) AS acquired",
+            [demonId]
+        );
+        if (!lock.acquired) return { status: 'superseded' };
+
+        const { rows: [level] } = await client.query(`
+            SELECT level_id, list_type, level_string IS NOT NULL AS has_cache
+            FROM demons
+            WHERE id = $1 AND ($2::text IS NULL OR list_type::text = $2)
+        `, [demonId, list]);
+        if (!level) return { status: 'missing' };
+
+        const levelId = normalizeLevelId(level.level_id);
+        if (!levelId) return { status: 'invalid' };
+        if (!refresh && level.has_cache) return { status: 'skipped' };
+
+        let cachedResponse;
+        try {
+            cachedResponse = await downloadLevel(levelId);
+        } catch {
+            return { status: 'unavailable' };
+        }
+        if (!cachedResponse) return { status: 'unavailable' };
+
+        const { rowCount } = await client.query(`
+            UPDATE demons SET level_string = $4
+            WHERE id = $1 AND level_id = $2 AND list_type = $3
+        `, [demonId, level.level_id, level.list_type, cachedResponse]);
+        return { status: rowCount ? 'ready' : 'superseded' };
+    }
+
+    async function updateLevel(options) {
+        const client = await db.connect();
+        try {
+            await client.query('BEGIN');
+            const result = await cacheLevel(client, options);
+            await client.query('COMMIT');
+            return result;
+        } catch (err) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw err;
+        } finally {
+            client.release();
+        }
+    }
+
+    async function getCachedLevel(demonId) {
+        const { rows } = await db.query(`
+            SELECT id, name, author, level_id, level_string
+            FROM demons WHERE id = $1
+        `, [demonId]);
+        const row = rows[0];
+        if (!row) return null;
+        const cachedData = row.level_string || '';
+        const cachedLevel = { responseGzip: cachedData }
+
+        return {
+            demonId: row.id,
+            levelId: normalizeLevelId(row.level_id),
+            name: row.name,
+            author: row.author,
+            ...cachedLevel,
+        };
+    }
+
+    return {
+        cachePlacedLevel: demonId => updateLevel({ demonId }),
+        refreshLevel: (demonId, list) => updateLevel({ demonId, list, refresh: true }),
+        getCachedLevel,
+    };
+}
+
+const PLACEMENT_LEVEL_ERROR = "Level doesn't exist in the GD servers. Are you sure the ID is correct?";
+
+async function fetchPlacementLevel(levelId) {
+    if (!levelId) return null;
+    try {
+        return await downloadLevel(levelId);
+    } catch (err) {
+        console.error(`Could not fetch placement level ${levelId}:`, err.message);
+        return null;
+    }
+}
+
+app.post('/api/admin/demons/:id/refresh-level', isAdmin, async (req, res) => {
+    const demonId = readDemonId(req.params.id);
+    if (!demonId) return res.status(400).json({ error: 'Invalid level ID.' });
+
+    try {
+        const result = await levelCache.refreshLevel(demonId, req.currentList);
+        switch (result.status) {
+            case 'ready':
+                return res.json({ message: 'Level Refreshed.' });
+            case 'missing':
+                return res.status(404).json({ error: 'Level not found on this list.' });
+            case 'invalid':
+                return res.status(400).json({ error: 'This entry needs a valid Geometry Dash level ID.' });
+            case 'superseded':
+                return res.status(409).json({ error: 'Another refresh is in progress or the level changed. Try again.' });
+            default:
+                return res.status(502).json({ error: 'Failed to update level' });
+        }
+    } catch (err) {
+        console.error('Level cache refresh failed:', err);
+        return res.status(500).json({ error: 'Could not refresh the cached level.' });
+    }
+});
+
+function buildPlacementAnnouncement({ name, targetPos, requirement, list, neighbors, boundaries }) {
+    const above = neighbors.rows.find(r => r.position == targetPos - 1)?.name;
+    const below = neighbors.rows.find(r => r.position == targetPos + 1)?.name;
+    const old75 = boundaries.rows.find(r => r.position === 75)?.name;
+    const old150 = boundaries.rows.find(r => r.position === 150)?.name;
+    let msg = `**${name}** has been placed at **#${targetPos}**`;
+    const context = [];
+    if (below) context.push(`above **${below}**`);
+    if (above) context.push(`below **${above}**`);
+    if (context.length) msg += ', ' + context.join(' and ');
+
+    if (list !== 'impossible') {
+        msg += ` with a list requirement of **${requirement}%**.`;
+        const pushes = [];
+        if (targetPos <= 75 && old75) pushes.push(`**${old75}** into the Extended List`);
+        if (targetPos <= 150 && old150) pushes.push(`**${old150}** into the Legacy List`);
+        if (pushes.length) msg += ` This change pushes ${pushes.join(' and ')}.`;
+    } else {
+        msg += '.';
+    }
+
+    return msg;
+}
+
 app.post('/api/admin/add-demon', isAdmin, async (req, res) => {
     const { name, author, position, level_id, requirement, showcase_url } = req.body;
     const list = req.currentList;
-    const actorId = req.session.userId;
     const targetPos = Number(position);
+    const levelId = normalizeLevelId(level_id);
     if (!Number.isInteger(targetPos) || targetPos < 1 || targetPos > 150) {
         return res.status(400).json({ error: 'Levels must be placed between 1 and 150.' });
     }
+    const cachedResponse = await fetchPlacementLevel(levelId);
+    if (!cachedResponse) return res.status(400).json({ error: PLACEMENT_LEVEL_ERROR });
 
     const client = await pool.connect();
-
+    let newDemonId;
+    let boundaries;
+    let neighbors;
     try {
-        const userRes = await client.query('SELECT role FROM users WHERE id = $1', [actorId]);
-        const userRole = userRes.rows[0]?.role;
-
-        if (targetPos > 150) {
-            return res.status(403).json({ error: "Levels cannot be placed in the legacy list." });
-        }
-
         await client.query('BEGIN');
 
-        const boundaries = await client.query(
+        boundaries = await client.query(
             `SELECT position, name FROM demons WHERE list_type = $1 AND position IN (75, 150)`,
             [list]
         );
-        const old75 = boundaries.rows.find(r => r.position === 75)?.name;
-        const old150 = boundaries.rows.find(r => r.position === 150)?.name;
 
         await client.query(
             'UPDATE demons SET position = position + 1 WHERE list_type = $2 AND position >= $1', 
@@ -4184,11 +4395,11 @@ app.post('/api/admin/add-demon', isAdmin, async (req, res) => {
         );
 
         const newLevel = await client.query(
-            `INSERT INTO demons (name, author, position, level_id, requirement, list_type, showcase_url) 
-             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
-            [name, author, targetPos, level_id, requirement || 0, list, showcase_url || null]
+            `INSERT INTO demons (name, author, position, level_id, requirement, list_type, showcase_url, level_string) 
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+            [name, author, targetPos, levelId, requirement || 0, list, showcase_url || null, cachedResponse]
         );
-        const newDemonId = newLevel.rows[0].id;
+        newDemonId = newLevel.rows[0].id;
 
         await client.query(
             `INSERT INTO changelog (demon_id, demon_name, change_type, old_position, new_position, list_type) 
@@ -4196,53 +4407,28 @@ app.post('/api/admin/add-demon', isAdmin, async (req, res) => {
             [newDemonId, name, targetPos, list]
         );
 
-        const neighborsRes = await client.query(
+        neighbors = await client.query(
             `SELECT name, position FROM demons WHERE list_type = $1 AND position IN ($2, $3)`,
             [list, targetPos - 1, targetPos + 1]
         );
-        
         await client.query('COMMIT');
-
-        const above = neighborsRes.rows.find(r => r.position == targetPos - 1)?.name;
-        const below = neighborsRes.rows.find(r => r.position == targetPos + 1)?.name;
-
-        let msg = `**${name}** has been placed at **#${targetPos}**`;
-        let context = [];
-        
-        if (below) context.push(`above **${below}**`);
-        if (above) context.push(`below **${above}**`);
-
-        if (context.length > 0) msg += ", " + context.join(" and ");
-
-        if (list !== 'impossible') {
-            msg += ` with a list requirement of **${requirement}%**.`;
-
-            let pushes = [];
-            if (targetPos <= 75 && old75) pushes.push(`**${old75}** into the Extended List`);
-            if (targetPos <= 150 && old150) pushes.push(`**${old150}** into the Legacy List`);
-            
-            if (pushes.length > 0) {
-                msg += ` This change pushes ${pushes.join(" and ")}.`;
-            }
-        } else {
-            msg += `.`;
-        }
-
-        await sendDiscordNotification(msg, list);
-
-        const leaderboardSync = await syncLeaderboardTopOne(list);
-        for (const changedUserId of leaderboardSync.changedUserIds || []) {
-            await evaluateUserBadges(changedUserId, list);
-        }
-
-        res.json({ message: "Demon added", demonId: newDemonId });
     } catch (err) {
-        await client.query('ROLLBACK');
+        await client.query('ROLLBACK').catch(() => {});
         console.error(err);
-        res.status(500).json({ error: "Add failed: " + err.message });
+        return res.status(500).json({ error: "Add failed: " + err.message });
     } finally {
         client.release();
     }
+
+    const msg = buildPlacementAnnouncement({ name, targetPos, requirement, list, neighbors, boundaries });
+
+    await sendDiscordNotification(msg, list);
+    const levelCached = true;
+    const leaderboardSync = await syncLeaderboardTopOne(list);
+    for (const changedUserId of leaderboardSync.changedUserIds || []) {
+        await evaluateUserBadges(changedUserId, list);
+    }
+    return res.json({ message: 'Demon added', demonId: newDemonId, levelCached });
 });
 
 app.post('/api/admin/delete-demon', isOwner, async (req, res) => {
@@ -4333,29 +4519,70 @@ app.post('/api/admin/delete-demon', isOwner, async (req, res) => {
 });
 
 app.patch('/api/admin/demons/:id/banner', isAdmin, async (req, res) => {
-    const demonId = parseInt(req.params.id, 10);
+    const demonId = readDemonId(req.params.id);
     const list = req.currentList;
-    const rawBannerUrl = String(req.body?.bannerUrl ?? '').trim();
+    const body = req.body || {};
+    const has = field => Object.hasOwn(body, field);
 
-    if (!Number.isInteger(demonId)) {
+    if (!demonId) {
         return res.status(400).json({ error: 'Invalid level.' });
     }
 
-    let bannerUrl = null;
+    const name = typeof body.name === 'string' ? body.name.trim() : null;
+    const author = typeof body.author === 'string' ? body.author.trim() : null;
+    const levelId = typeof body.level_id === 'string' || Number.isSafeInteger(body.level_id)
+        ? normalizeLevelId(body.level_id) : null;
+    if (has('name') && !name) return res.status(400).json({ error: 'Enter a level name.' });
+    if (has('author') && !author) return res.status(400).json({ error: 'Enter a level publisher.' });
+    if (has('level_id') && !levelId) {
+        return res.status(400).json({ error: 'Enter a valid Geometry Dash level ID.' });
+    }
+
+    const editShowcase = has('showcase_url');
+    let showcaseUrl = null;
+    if (editShowcase) {
+        if (list !== 'impossible') {
+            return res.status(400).json({ error: 'Showcase URLs can only be edited on the ILL.' });
+        }
+        const rawShowcase = String(body.showcase_url ?? '').trim();
+        if (rawShowcase) {
+            try {
+                const parsed = new URL(rawShowcase);
+                if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) {
+                    throw new Error('Invalid showcase URL');
+                }
+                showcaseUrl = parsed.href;
+            } catch (_) {
+                return res.status(400).json({ error: 'Enter a valid showcase video URL.' });
+            }
+        }
+    }
+
+    const editBanner = has('bannerUrl') || has('previewTime');
+    const rawBannerUrl = String(body.bannerUrl ?? '').trim();
+    let requestedBannerUrl = null;
     if (rawBannerUrl) {
         if (rawBannerUrl.length > 2000) {
             return res.status(400).json({ error: 'Banner URL is too long.' });
         }
         try {
-            bannerUrl = validateBannerMediaUrl(rawBannerUrl);
+            requestedBannerUrl = validateBannerMediaUrl(rawBannerUrl);
         } catch (_) {
             return res.status(400).json({ error: 'Enter a valid public banner URL.' });
         }
     }
 
+    let requirement = null;
+    if (list !== 'impossible' && has('requirement')) {
+        requirement = Number(body.requirement);
+        if (!Number.isInteger(requirement) || requirement < 1 || requirement > 100) {
+            return res.status(400).json({ error: 'Minimum list percentage must be a whole number from 1 to 100.' });
+        }
+    }
+
     try {
         const currentResult = await pool.query(`
-            SELECT banner_url, banner_image, banner_image_source_url, requirement,
+            SELECT level_id::text AS level_id, banner_url, banner_image, banner_image_source_url,
                    COALESCE(banner_preview_time, 0) AS banner_preview_time
             FROM demons
             WHERE id = $1::integer AND list_type = $2::text
@@ -4366,29 +4593,19 @@ app.patch('/api/admin/demons/:id/banner', isAdmin, async (req, res) => {
         }
 
         const current = currentResult.rows[0];
-        let requirement = Number(current.requirement) || 0;
-        if (list !== 'impossible' && Object.prototype.hasOwnProperty.call(req.body || {}, 'requirement')) {
-            const requestedRequirement = Number(req.body.requirement);
-            if (!Number.isInteger(requestedRequirement) || requestedRequirement < 1 || requestedRequirement > 100) {
-                return res.status(400).json({ error: 'Minimum list percentage must be a whole number from 1 to 100.' });
-            }
-            requirement = requestedRequirement;
-        }
-
+        const bannerUrl = has('bannerUrl') ? requestedBannerUrl : current.banner_url;
         let previewTime = 0;
-        if (bannerUrl) {
-            const requestedPreviewTime = Object.prototype.hasOwnProperty.call(req.body || {}, 'previewTime')
-                ? Number(req.body.previewTime)
+        let bannerImage = null;
+        let refreshedBannerImage = false;
+        if (editBanner && bannerUrl) {
+            const requestedPreviewTime = has('previewTime')
+                ? Number(body.previewTime)
                 : Number(current.banner_preview_time || 0);
             if (!Number.isFinite(requestedPreviewTime) || requestedPreviewTime < 0 || requestedPreviewTime > 86400) {
                 return res.status(400).json({ error: 'Banner preview frame must be a valid video timestamp.' });
             }
             previewTime = Math.round(requestedPreviewTime * 100) / 100;
-        }
 
-        let bannerImage = null;
-        let refreshedBannerImage = false;
-        if (bannerUrl) {
             const canReuseExistingPreview = Boolean(
                 current.banner_image &&
                 current.banner_url === bannerUrl &&
@@ -4412,31 +4629,43 @@ app.patch('/api/admin/demons/:id/banner', isAdmin, async (req, res) => {
 
         const result = await pool.query(`
             UPDATE demons
-            SET banner_url = $1::text,
-                banner_image = $2::bytea,
-                banner_image_source_url = $1::text,
+            SET banner_url = CASE WHEN $13::boolean THEN $1::text ELSE banner_url END,
+                banner_image = CASE WHEN $13::boolean THEN $2::bytea ELSE banner_image END,
+                banner_image_source_url = CASE WHEN $13::boolean THEN $1::text ELSE banner_image_source_url END,
                 banner_image_updated_at = CASE
-                    WHEN $1::text IS NULL THEN NULL::timestamptz
+                    WHEN $13::boolean AND $1::text IS NULL THEN NULL::timestamptz
                     WHEN $5::boolean THEN NOW()
                     ELSE banner_image_updated_at
                 END,
-                requirement = $6::integer,
-                banner_preview_time = $7::double precision
+                requirement = COALESCE($6::integer, requirement),
+                banner_preview_time = CASE WHEN $13::boolean THEN $7::double precision ELSE banner_preview_time END,
+                name = COALESCE($8, name),
+                author = COALESCE($9, author),
+                level_string = CASE WHEN level_id IS DISTINCT FROM COALESCE($10, level_id) THEN NULL ELSE level_string END,
+                level_id = COALESCE($10, level_id),
+                showcase_url = CASE WHEN $11::boolean THEN $12::text ELSE showcase_url END
             WHERE id = $3::integer AND list_type = $4::text
-            RETURNING banner_url, banner_image_updated_at, requirement,
+            RETURNING name, author, level_id::text AS level_id, position, showcase_url,
+                      banner_url, banner_image_updated_at, requirement,
+                      (banner_image IS NOT NULL AND octet_length(banner_image) > 0) AS has_banner_image,
                       COALESCE(banner_preview_time, 0) AS banner_preview_time
-        `, [bannerUrl, bannerImage, demonId, list, refreshedBannerImage, requirement, previewTime]);
+        `, [bannerUrl, bannerImage, demonId, list, refreshedBannerImage, requirement, previewTime,
+            name, author, levelId, editShowcase, showcaseUrl, editBanner]);
 
+        const level = result.rows[0];
+        if (!level) return res.status(404).json({ error: 'Level not found.' });
+        if (level.level_id !== current.level_id) {
+            level.level_update = getLevelUpdateFromId(level.level_id);
+            level.upload_date_estimate = await getEstimatedLevelUploadDate(level.level_id);
+        }
         return res.json({
-            message: bannerUrl ? 'Level settings updated.' : 'Level settings updated; banner removed.',
-            banner_url: result.rows[0].banner_url || null,
-            has_banner_image: Boolean(bannerImage),
-            banner_image_updated_at: result.rows[0].banner_image_updated_at || null,
-            banner_preview_time: Number(result.rows[0].banner_preview_time) || 0,
-            requirement: Number(result.rows[0].requirement) || 0,
+            ...level,
+            message: 'Level settings updated.',
+            banner_preview_time: Number(level.banner_preview_time) || 0,
+            requirement: Number(level.requirement) || 0,
         });
     } catch (err) {
-        console.error('Banner update error:', err);
+        console.error('Level settings update error:', err);
         return res.status(500).json({ error: 'Could not update level settings.' });
     }
 });
@@ -4806,6 +5035,7 @@ app.post('/api/admin/approve-verification', isAdmin, async (req, res) => {
     const client = await pool.connect();
     let userId = null;
     let listType = activeSubdomainList;
+    let placedChallenge = null;
 
     try {
         await client.query('BEGIN');
@@ -4844,18 +5074,33 @@ app.post('/api/admin/approve-verification', isAdmin, async (req, res) => {
             const level = req.body.level;
             const position = Number(level.position);
             const requirement = Number(level.requirement);
-            if (!String(level.name || '').trim() || !String(level.author || '').trim() || !String(level.level_id || '').trim()
+            const levelId = normalizeLevelId(level.level_id);
+            if (!String(level.name || '').trim() || !String(level.author || '').trim()
                 || !Number.isInteger(position) || position < 1 || position > 150
                 || !Number.isInteger(requirement) || requirement < 1 || requirement > 100) {
                 await client.query('ROLLBACK');
                 return res.status(400).json({ error: 'Enter a level name, creator, ID, position from 1 to 150, and requirement from 1 to 100.' });
             }
+            const cachedResponse = await fetchPlacementLevel(levelId);
+            if (!cachedResponse) {
+                await client.query('ROLLBACK');
+                return res.status(400).json({ error: PLACEMENT_LEVEL_ERROR });
+            }
+            const boundaries = await client.query(
+                `SELECT position, name FROM demons WHERE list_type = $1 AND position IN (75, 150)`,
+                [activeSubdomainList]
+            );
             await client.query('UPDATE demons SET position = position + 1 WHERE list_type = $2 AND position >= $1', [position, activeSubdomainList]);
             const inserted = await client.query(`
-                INSERT INTO demons (name, author, position, level_id, requirement, list_type)
-                VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
-            `, [String(level.name).trim(), String(level.author).trim(), position, level.level_id, requirement, activeSubdomainList]);
+                INSERT INTO demons (name, author, position, level_id, requirement, list_type, level_string)
+                VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id
+            `, [String(level.name).trim(), String(level.author).trim(), position, levelId, requirement, activeSubdomainList, cachedResponse]);
             demonId = inserted.rows[0].id;
+            const neighbors = await client.query(
+                `SELECT name, position FROM demons WHERE list_type = $1 AND position IN ($2, $3)`,
+                [activeSubdomainList, position - 1, position + 1]
+            );
+            placedChallenge = { name: String(level.name).trim(), targetPos: position, requirement, list: activeSubdomainList, neighbors, boundaries };
             await client.query(`
                 INSERT INTO changelog (demon_id, demon_name, change_type, old_position, new_position, list_type)
                 VALUES ($1, $2, 'added', NULL, $3, $4)
@@ -4915,24 +5160,30 @@ app.post('/api/admin/approve-verification', isAdmin, async (req, res) => {
         });
 
         await client.query('COMMIT');
-        if (listType === 'challenge' && req.body.level) {
-            const msg = `**${demon.name}** has been placed at **#${demon.position}** with a list requirement of **${req.body.level.requirement}%**.`;
-            await sendDiscordNotification(msg, listType);
-        }
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        console.error(err);
+        return res.status(500).json({ error: "Failed to finalize verification" });
+    } finally {
+        client.release();
+    }
 
+    let levelCached;
+    if (placedChallenge) {
+        const msg = buildPlacementAnnouncement(placedChallenge);
+        await sendDiscordNotification(msg, listType);
+        levelCached = true;
+    }
+
+    try {
         const sync = await syncLeaderboardTopOne(listType);
         for (const affectedId of new Set([Number(userId), ...(sync.changedUserIds || []).map(Number)])) {
             if (affectedId) await evaluateUserBadges(affectedId, listType);
         }
-
-        res.json({ message: "Level verified and record added to list." });
     } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
-        console.error(err);
-        res.status(500).json({ error: "Failed to finalize verification" });
-    } finally {
-        client.release();
+        console.error('Verification badge refresh error:', err);
     }
+    return res.json({ message: 'Level verified and record added to list.', levelCached });
 });
 
 app.get('/api/admin/moderator-leaderboard', isAdmin, async (req, res) => {
@@ -5069,49 +5320,44 @@ app.get('/api/profile/:username', async (req, res) => {
                 r.video_url,
                 r.enjoyment_rating,
                 r.accepted_position,
+                r.created_at,
                 d.name,
                 d.position,
                 d.requirement,
                 d.id AS demon_id,
-                (
-                    SELECT COUNT(*)
-                    FROM records r2
-                    JOIN users u2 ON u2.id = r2.user_id
-                    WHERE r2.demon_id = r.demon_id
-                      AND r2.status = 'accepted'
-                      AND r2.percentage = 100
-                      AND r2.list_type = $2
-                      AND r2.id < r.id
-                      AND COALESCE(u2.leaderboard_banned, FALSE) = FALSE
-                ) AS completion_status
-            FROM records r
+                c.completion_status
+            FROM ${CURRENT_RECORDS_SQL} r
             JOIN demons d ON r.demon_id = d.id
+            LEFT JOIN ${COMPLETION_PLACES_SQL} c
+              ON c.list_type = r.list_type AND c.demon_id = r.demon_id AND c.user_id = r.user_id
             WHERE r.user_id = $1
-              AND r.status = 'accepted'
               AND r.list_type = $2
               AND d.list_type = $2
             ORDER BY d.position ASC
         `, [user.id, list]);
 
-        const recordsWithPoints = recordsResult.rows.map(r => {
+        const recordsWithPoints = recordsResult.rows.map(({ created_at, ...r }) => {
+            const percentage = Number(r.percentage);
             const basePoints = 250 * Math.exp(-0.0263 * (r.position - 1));
             let awardedPoints = 0;
 
             if (r.position > 150) {
                 awardedPoints = 0;
             } else if (list === 'impossible') {
-                awardedPoints = basePoints * (r.percentage / 100);
-            } else if (r.percentage === 100) {
+                awardedPoints = basePoints * (percentage / 100);
+            } else if (percentage === 100) {
                 awardedPoints = basePoints;
-            } else if (r.position <= 75 && r.percentage >= r.requirement) {
+            } else if (r.position <= 75 && percentage >= r.requirement) {
                 awardedPoints = basePoints / 10;
             }
 
             return {
                 ...r,
+                percentage,
                 points: awardedPoints.toFixed(2),
                 record_id: r.record_id,
                 enjoyment_rating: r.enjoyment_rating == null ? null : Number(r.enjoyment_rating),
+                ...(percentage === 100 ? { completion_date: getDateInputValue(created_at) } : {}),
             };
         });
 
@@ -5143,10 +5389,9 @@ app.get('/api/profile/:username', async (req, res) => {
                         END
                     ) AS total_score
                 FROM users u
-                JOIN records r ON u.id = r.user_id
+                JOIN ${CURRENT_RECORDS_SQL} r ON u.id = r.user_id
                 JOIN demons d ON r.demon_id = d.id
-                WHERE r.status = 'accepted'
-                  AND r.list_type = $2
+                WHERE r.list_type = $2
                   AND d.list_type = $2
                   AND COALESCE(u.leaderboard_banned, FALSE) = FALSE
                 GROUP BY u.id
@@ -5357,10 +5602,9 @@ app.get('/api/leaderboard', async (req, res) => {
                             COUNT(r.id) FILTER (WHERE r.percentage < 100)
                     END as progress_records
                 FROM users u
-                JOIN records r ON u.id = r.user_id
+                JOIN ${CURRENT_RECORDS_SQL} r ON u.id = r.user_id
                 JOIN demons d ON r.demon_id = d.id
-                WHERE r.status = 'accepted'
-                  AND r.list_type = $1
+                WHERE r.list_type = $1
                   AND d.list_type = $1
                   AND COALESCE(u.leaderboard_banned, FALSE) = FALSE
                 GROUP BY u.id, u.username, u.display_name, u.role, u.icon_type, u.icon_id, u.color1, u.color2, u.glow
@@ -5445,6 +5689,10 @@ app.get('/api/demons/:id', async (req, res) => {
 
         const timeMachineDate = parseTimeMachineDate(req.query.date || req.query.time_machine_date);
 
+        if ((req.query.date || req.query.time_machine_date) && !timeMachineDate) {
+            return res.status(400).json({ error: 'Invalid Time Machine date.' });
+        }
+
         if (timeMachineDate) {
             const minDateValue = await getTimeMachineMinDateValue(list);
 
@@ -5463,9 +5711,16 @@ app.get('/api/demons/:id', async (req, res) => {
             }
         }
 
+        const placementResult = await pool.query(`
+            SELECT MIN(created_at) AS placed_at FROM changelog
+            WHERE demon_id = $1 AND list_type = $2 AND change_type = 'added'
+        `, [demonId, list]);
+        const placedAt = placementResult.rows[0]?.placed_at ?? null;
+
         const recordsResult = await pool.query(`
             SELECT records.*,
-                   users.id AS user_id,
+                   ${effectiveRecordDateSql('records', '$4::timestamptz')} AS effective_created_at,
+                   MAX(records.id) OVER (PARTITION BY records.user_id) AS current_record_id,
                    users.username,
                    users.display_name,
                    users.role,
@@ -5479,35 +5734,34 @@ app.get('/api/demons/:id', async (req, res) => {
             WHERE records.demon_id = $1
               AND records.status = 'accepted'
               AND records.list_type = $2
+              AND ($3::timestamptz IS NULL OR (${effectiveRecordDateSql('records', '$4::timestamptz')}) <= $3::timestamptz)
               AND COALESCE(users.leaderboard_banned, FALSE) = FALSE
             ORDER BY records.percentage DESC, records.id ASC
-        `, [demonId, list]);
+        `, [demonId, list, demon.time_machine_snapshot ? timeMachineDate : null, placedAt]);
 
-        let showcase_link = null;
+        const completions = recordsResult.rows.filter(row => Number(row.percentage) === 100);
+        const verifier = list === 'impossible' ? null
+            : completions.find(row => row.verification_id != null) || completions[0];
+        const showcaseLink = list === 'impossible' ? demon.showcase_url : verifier?.video_url || null;
 
-        if (list === 'impossible') {
-            showcase_link = demon.showcase_url;
-        } else {
-            const firstVictorResult = await pool.query(`
-                SELECT r.video_url
-                FROM records r
-                JOIN users u ON u.id = r.user_id
-                WHERE r.demon_id = $1
-                  AND r.status = 'accepted'
-                  AND r.list_type = $2
-                  AND r.percentage = 100
-                  AND COALESCE(u.leaderboard_banned, FALSE) = FALSE
-                ORDER BY r.id ASC LIMIT 1
-            `, [demonId, list]);
-
-            showcase_link = firstVictorResult.rows.length > 0 
-                ? firstVictorResult.rows[0].video_url 
-                : null;
+        const histories = new Map();
+        for (const row of recordsResult.rows) {
+            if (!histories.has(row.user_id)) histories.set(row.user_id, []);
+            histories.get(row.user_id).push({
+                id: row.id,
+                percentage: Number(row.percentage),
+                video_url: row.video_url,
+                created_at: row.effective_created_at,
+            });
         }
 
-        const recordClanTags = await getClanTagsForUsers(pool, recordsResult.rows.map(row => row.user_id));
-        const formattedRecords = recordsResult.rows.map(row => ({
+        const currentRecords = recordsResult.rows.filter(row => row.id === row.current_record_id);
+        const recordClanTags = await getClanTagsForUsers(pool, currentRecords.map(row => row.user_id));
+        const formattedRecords = currentRecords.map(({ current_record_id, ...row }) => ({
             ...row,
+            created_at: row.effective_created_at,
+            percentage: Number(row.percentage),
+            history: histories.get(row.user_id).sort((a, b) => Number(b.id) - Number(a.id)),
             displayName: formatClanDisplayName(
                 row.display_name || row.username,
                 recordClanTags.get(Number(row.user_id))
@@ -5529,7 +5783,9 @@ app.get('/api/demons/:id', async (req, res) => {
 
         res.json({ 
             ...demon, 
-            showcase_link,
+            showcase_link: showcaseLink,
+            placed_at: placedAt,
+            verifier_user_id: verifier?.user_id ?? null,
             level_update: levelUpdate,
             upload_date_estimate: uploadDateEstimate,
             records: formattedRecords 
@@ -6445,6 +6701,9 @@ app.delete('/api/notifications/:id', async (req, res) => {
 
 app.get('/api/demons/:id/history', async (req, res) => {
     const demonId = parseInt(req.params.id, 10);
+    const rawDate = req.query.date || req.query.time_machine_date;
+    const cutoff = parseTimeMachineDate(rawDate);
+    if (rawDate && !cutoff) return res.status(400).json({ error: "Invalid Time Machine date." });
     const client = await pool.connect();
 
     try {
@@ -6573,7 +6832,7 @@ app.get('/api/demons/:id/history', async (req, res) => {
             }
         }
 
-        res.json(virtualHistory);
+        res.json(cutoff ? virtualHistory.filter(log => new Date(log.created_at) <= cutoff) : virtualHistory);
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Error reconstructing dynamic history" });
@@ -6584,6 +6843,9 @@ app.get('/api/demons/:id/history', async (req, res) => {
 
 app.get('/api/changelog', async (req, res) => {
     const list = req.currentList;
+    const rawDate = req.query.date || req.query.time_machine_date;
+    const cutoff = parseTimeMachineDate(rawDate);
+    if (rawDate && !cutoff) return res.status(400).json({ error: "Invalid Time Machine date." });
 
     try {
         const result = await pool.query(`
@@ -6597,9 +6859,10 @@ app.get('/api/changelog', async (req, res) => {
             FROM changelog 
             WHERE change_type IN ('added', 'moved', 'deleted') 
               AND list_type = $1
+              AND ($2::timestamptz IS NULL OR created_at <= $2::timestamptz)
             ORDER BY created_at DESC 
             LIMIT 50
-        `, [list]);
+        `, [list, cutoff]);
 
         const formattedLogs = result.rows.map(log => {
             return {
@@ -7159,10 +7422,9 @@ app.get('/api/clans', async (req, res) => {
                         END
                     ) AS total_points
                 FROM users u
-                JOIN records r ON r.user_id = u.id
+                JOIN ${CURRENT_RECORDS_SQL} r ON r.user_id = u.id
                 JOIN demons d ON d.id = r.demon_id
-                WHERE r.status = 'accepted'
-                  AND r.list_type = $1
+                WHERE r.list_type = $1
                   AND d.list_type = $1
                   AND COALESCE(u.leaderboard_banned, FALSE) = FALSE
                 GROUP BY u.id
@@ -7254,10 +7516,9 @@ app.get('/api/clans/:clanId', async (req, res) => {
                         END
                     ) AS total_points
                 FROM users u
-                JOIN records r ON r.user_id = u.id
+                JOIN ${CURRENT_RECORDS_SQL} r ON r.user_id = u.id
                 JOIN demons d ON d.id = r.demon_id
-                WHERE r.status = 'accepted'
-                  AND r.list_type = $1
+                WHERE r.list_type = $1
                   AND d.list_type = $1
                   AND COALESCE(u.leaderboard_banned, FALSE) = FALSE
                 GROUP BY u.id
@@ -7306,10 +7567,9 @@ app.get('/api/clans/:clanId', async (req, res) => {
                         END
                     ) AS total_points
                 FROM users u
-                JOIN records r ON r.user_id = u.id
+                JOIN ${CURRENT_RECORDS_SQL} r ON r.user_id = u.id
                 JOIN demons d ON d.id = r.demon_id
-                WHERE r.status = 'accepted'
-                  AND r.list_type = $1
+                WHERE r.list_type = $1
                   AND d.list_type = $1
                   AND COALESCE(u.leaderboard_banned, FALSE) = FALSE
                 GROUP BY u.id

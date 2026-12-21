@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <script src="/list-config.js"></script>
+    <script src="/skillsets.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Moderators | WBDL</title>
@@ -334,7 +335,7 @@
 
     <script src="/nav.js"></script>
     <script>
-        const skillsetLabels = [{"id":"wave","label":"Wave"},{"id":"medium","label":"Medium"},{"id":"long","label":"Long"},{"id":"xl","label":"XL"},{"id":"xxl","label":"XXL"},{"id":"circles","label":"Circles"},{"id":"clicksync","label":"Clicksync"},{"id":"fast-paced","label":"Fast-Paced"},{"id":"timings","label":"Timings"},{"id":"chokepoints","label":"Chokepoints"},{"id":"unbalanced","label":"Unbalanced"},{"id":"learny","label":"Learny"},{"id":"memory","label":"Memory"},{"id":"high-cps","label":"High CPS"},{"id":"gimmicky","label":"Gimmicky"},{"id":"flow","label":"Flow"},{"id":"slow-paced","label":"Slow-Paced"},{"id":"nerve-control","label":"Nerve Control"},{"id":"cube","label":"Cube"},{"id":"ship","label":"Ship"},{"id":"ball","label":"Ball"},{"id":"ufo","label":"UFO"},{"id":"robot","label":"Robot"},{"id":"spider","label":"Spider"},{"id":"duals","label":"Duals"},{"id":"swing","label":"Swing"},{"id":"overall","label":"Overall"}];
+        const skillsetLabels = window.WBDLSkillsets.definitions;
         const notificationSettings = {
             submissionNotifications: false,
             discordPing: false,

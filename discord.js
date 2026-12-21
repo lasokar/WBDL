@@ -26,7 +26,7 @@ const ROLE_TIERS = [
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-module.exports = function registerDiscord(app, pool) {
+module.exports = function registerDiscord(app, pool, currentRecordsSql) {
     const cfg = () => ({
         clientId: process.env.DISCORD_CLIENT_ID,
         clientSecret: process.env.DISCORD_CLIENT_SECRET,
@@ -191,9 +191,9 @@ module.exports = function registerDiscord(app, pool) {
                         END
                     ) as total_points
                 FROM users u
-                JOIN records r ON u.id = r.user_id
+                JOIN ${currentRecordsSql} r ON u.id = r.user_id
                 JOIN demons d ON r.demon_id = d.id
-                WHERE r.status = 'accepted' AND r.list_type = 'primary' AND d.list_type = 'primary'
+                WHERE r.list_type = 'primary' AND d.list_type = 'primary'
                 GROUP BY u.id, u.discord_id
             ),
             Ranked AS (
@@ -258,18 +258,21 @@ module.exports = function registerDiscord(app, pool) {
     }
 
     function escapeDiscordText(value) {
-        return String(value ?? '').replace(/([\`*_{}\[\]()#+\-.!|>~])/g, '\$1');
+        return String(value ?? '').replace(/[\\`*_{}\[\]()#+\-.!|>~]/g, '\\$&');
     }
 
-    async function sendDirectMessage(discordId, content) {
+    async function sendDirectMessage(discordId, content, nonce = null) {
         const c = cfg();
         if (!c.botToken) throw new Error('Discord bot token is not configured.');
 
+        const signal = nonce ? AbortSignal.timeout(5000) : undefined;
+        const retries = nonce ? 0 : 4;
         const dmResponse = await discordFetch(`${API}/users/@me/channels`, {
             method: 'POST',
             headers: botHeaders(),
             body: JSON.stringify({ recipient_id: String(discordId) }),
-        });
+            signal,
+        }, retries);
         if (!dmResponse.ok) {
             throw new Error(`Could not open Discord DM channel (${dmResponse.status}).`);
         }
@@ -280,13 +283,33 @@ module.exports = function registerDiscord(app, pool) {
             headers: botHeaders(),
             body: JSON.stringify({
                 content: String(content).slice(0, 2000),
-                allowed_mentions: { users: [String(discordId)] },
+                allowed_mentions: nonce ? { parse: [] } : { users: [String(discordId)] },
+                ...(nonce ? { nonce, enforce_nonce: true } : {}),
             }),
-        });
+            signal,
+        }, retries);
         if (!messageResponse.ok) {
             throw new Error(`Could not send Discord DM (${messageResponse.status}).`);
         }
     }
+
+    app.locals.deliverDiscordRecordDecision = async notificationId => {
+        if (!cfg().botToken) return;
+        const { rows: [delivery] } = await pool.query(`
+            SELECT u.discord_id, n.subject, n.body, n.list_type
+            FROM notifications n
+            JOIN users u ON u.id = n.user_id
+            WHERE n.id = $1
+              AND n.type IN ('accepted', 'rejected')
+              AND u.record_decision_discord
+              AND u.discord_id IS NOT NULL
+              AND NOT COALESCE(u.account_disabled, FALSE)
+        `, [notificationId]);
+        if (!delivery) return;
+
+        const title = `${lists.get(delivery.list_type).shortName} ${escapeDiscordText(delivery.subject)}`;
+        await sendDirectMessage(delivery.discord_id, `${title}\n\n${delivery.body}`, `wbdl-r${notificationId}`);
+    };
 
     app.locals.sendDiscordSubmissionNotification = async ({
         discordIds = [],
@@ -297,7 +320,6 @@ module.exports = function registerDiscord(app, pool) {
         videoUrl,
         enjoymentRating = null,
         listType = 'primary',
-        isUpdate = false,
     }) => {
         if (!cfg().botToken) {
             console.warn('Discord submission notification skipped: bot token is not configured.');
@@ -305,7 +327,7 @@ module.exports = function registerDiscord(app, pool) {
         }
 
         const uniqueDiscordIds = [...new Set(discordIds.map(String).filter(Boolean))];
-        const title = `${isUpdate ? 'Updated' : 'New'} ${lists.get(listType).shortName} record submission`;
+        const title = `New ${lists.get(listType).shortName} record submission`;
         const placement = Number.isFinite(Number(position)) ? ` (#${Number(position)})` : '';
         const enjoymentLine = enjoymentRating == null ? '' : `
 **Enjoyment:** ${Number(enjoymentRating)}/10`;
@@ -434,7 +456,8 @@ module.exports = function registerDiscord(app, pool) {
             await pool.query(
                 `
                 UPDATE users
-                SET discord_id = $1::varchar,
+                SET record_decision_discord = CASE WHEN discord_id = $1::varchar THEN record_decision_discord ELSE FALSE END,
+                    discord_id = $1::varchar,
                     discord_username = $2::varchar,
                     social_discord = $2::varchar
                 WHERE id = $3::integer
@@ -462,7 +485,7 @@ module.exports = function registerDiscord(app, pool) {
             if (!Number.isInteger(userId)) return res.status(401).json({ error: 'Unauthorized' });
 
             const { rows } = await pool.query(
-                'SELECT discord_id, discord_username FROM users WHERE id = $1::integer',
+                'SELECT discord_id, discord_username, record_decision_discord FROM users WHERE id = $1::integer',
                 [userId]
             );
             const row = rows[0] || {};
@@ -470,10 +493,30 @@ module.exports = function registerDiscord(app, pool) {
                 configured: isConfigured(),
                 linked: !!row.discord_id,
                 username: row.discord_username || null,
+                recordDecisions: Boolean(row.discord_id && row.record_decision_discord),
             });
         } catch (err) {
             console.error(err);
             res.status(500).json({ error: 'Database error' });
+        }
+    });
+
+    app.patch('/api/discord/record-decisions', async (req, res) => {
+        if (!req.session.userId) return res.status(401).json({ error: 'Unauthorized' });
+        const { enabled } = req.body || {};
+        if (typeof enabled !== 'boolean') return res.status(400).json({ error: 'Expected a true or false preference.' });
+
+        try {
+            const { rows } = await pool.query(`
+                UPDATE users SET record_decision_discord = $1
+                WHERE id = $2 AND (NOT $1 OR discord_id IS NOT NULL)
+                RETURNING record_decision_discord AS enabled
+            `, [enabled, req.session.userId]);
+            if (!rows.length) return res.status(400).json({ error: 'Link Discord to enable record decision DMs.' });
+            return res.json(rows[0]);
+        } catch (err) {
+            console.error('Discord record decision preference error:', err);
+            return res.status(500).json({ error: 'Could not save your Discord notification setting.' });
         }
     });
 
@@ -493,7 +536,8 @@ module.exports = function registerDiscord(app, pool) {
                  SET discord_id = NULL,
                      discord_username = NULL,
                      social_discord = NULL,
-                     submission_discord_ping = FALSE
+                     submission_discord_ping = FALSE,
+                     record_decision_discord = FALSE
                  WHERE id = $1::integer`,
                 [userId]
             );

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <script src="/list-config.js"></script>
+    <script src="/skillsets.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Submit Record | WBDL</title>
@@ -174,6 +175,41 @@ input:-webkit-autofill:focus {
     letter-spacing: normal;
 }
 
+.record-decision-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    width: auto;
+    min-height: 28px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: .88rem;
+    font-weight: 900;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+}
+
+.record-decision-toggle img {
+    display: block;
+    width: 28px;
+    height: 28px;
+    flex: 0 0 28px;
+    object-fit: contain;
+}
+
+.record-decision-toggle:is(:hover, :focus, :active) { background: transparent; }
+.record-decision-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.record-decision-toggle:disabled { opacity: .6; cursor: wait; }
+.record-decision-status { margin: 4px 0 0 35px; color: var(--text-muted); font-size: .8rem; }
+.record-decision-status:empty { margin: 0; }
+.record-decision-status[data-error="true"] { color: var(--danger); }
+
 .gui-trigger-btn {
     cursor: pointer;
     padding: 13px 14px;
@@ -257,6 +293,8 @@ input:-webkit-autofill:focus {
     align-items: center;
     margin-bottom: 16px;
 }
+
+.pending-settings-header { align-items: flex-start; gap: 12px; }
 
 .modal-header h3 {
     margin: 0;
@@ -532,7 +570,7 @@ input:-webkit-autofill:focus {
 
 <main class="page-content">
     <div class="pending-settings-row">
-        <button type="button" class="pending-settings-btn" onclick="openPendingRecords()" aria-label="Edit pending submissions" title="Edit pending submissions">
+        <button type="button" class="pending-settings-btn" onclick="openPendingRecords()" aria-label="Submission settings" title="Submission settings">
             <img src="/assets/settings-uhd.png" alt="">
         </button>
     </div>
@@ -667,9 +705,19 @@ input:-webkit-autofill:focus {
 
 <div id="pending-records-modal" class="modal-overlay hidden">
     <div class="modal-box" style="max-width: 680px;">
+        <div class="modal-header pending-settings-header">
+            <div>
+                <button type="button" id="record-decision-discord" class="record-decision-toggle" role="checkbox"
+                    aria-checked="false" aria-describedby="record-decision-status">
+                    <img id="record-decision-sprite" src="/assets/GJ_checkOff_001.png" alt="">
+                    <span>Discord Notifications</span>
+                </button>
+                <p class="record-decision-status" id="record-decision-status" role="status"></p>
+            </div>
+            <button type="button" class="modal-close-btn" onclick="closePendingRecords()" aria-label="Close submission settings">&times;</button>
+        </div>
         <div class="modal-header">
             <h3>Your Pending Submissions</h3>
-            <button class="modal-close-btn" onclick="closePendingRecords()">&times;</button>
         </div>
         <div id="pending-record-list" class="pending-record-list">
             <p style="color: var(--text-muted);">Loading...</p>
@@ -680,62 +728,8 @@ input:-webkit-autofill:focus {
     <script src="/nav.js"></script>
 <script>
     const submissionSkillsets = (() => {
-    const descriptions = {
-        cube: 'This level has cube sections that make up a large portion of its difficulty.',
-        ship: 'This level has ship sections that make up a large portion of its difficulty.',
-        ball: 'This level has ball sections that make up a large portion of its difficulty.',
-        ufo: 'This level has UFO sections that make up a large portion of its difficulty.',
-        wave: 'This level has wave sections that make up a large portion of its difficulty.',
-        robot: 'This level has robot sections that make up a large portion of its difficulty.',
-        spider: 'This level has spider sections that make up a large portion of its difficulty.',
-        swing: 'This level has swing sections that make up a large portion of its difficulty.',
-        'nerve-control': 'This level tests your consistency and ability to handle stress near the end of the level.',
-        memory: 'This level requires remembering a complex path to complete, usually with several fakes, potential routes, and/or visual obscurity.',
-        learny: 'This level needs a significant time investment in order to understand its complex/unintuitive gameplay.',
-        duals: 'This level has duals that make up a large portion of its difficulty. Generally refers to asymmetrical duals.',
-        chokepoints: 'This level contains parts with very condensed difficulty in relation to the rest of the level.',
-        'high-cps': 'This level has several sections that require very fast (usually controlled) inputs.',
-        timings: 'This level tests your ability to perform many very precise inputs.',
-        flow: 'This level has many dynamic gameplay transitions throughout the level, forming a "smooth" and "flowy" type of gameplay.',
-        overall: 'This level has no specific skillset it tests, instead drawing on multiple skillsets in smaller proportion for its difficulty.',
-        gimmicky: 'This level primarily focuses on developing an experimental, unorthodox gameplay type.',
-        'fast-paced': 'This level has fast-moving sections (3x or 4x speed) for the majority of the level.',
-        'slow-paced': 'This level has slower-moving sections for a large part of the level.',
-        long: 'This level is long in length (1–1:59 minutes).',
-        medium: 'This level is medium in length (30–59 seconds).',
-        xl: 'This level is extra long in length (2–2:59 minutes).',
-        xxl: 'This level is above 3 minutes in length.',
-        circles: 'This level features Nine Circles-style wave gameplay.',
-        clicksync: 'This level has inputs that closely follow the rhythm and sounds of the music.',
-        unbalanced: 'This level has a large difference in difficulty between its easier and harder sections.'
-    };
-    const definitions = [
-        ['wave', 'Wave', 'Gamemodes'], ['medium', 'Medium', 'Length'],
-        ['long', 'Long', 'Length'], ['xl', 'XL', 'Length'], ['xxl', 'XXL', 'Length'],
-        ['circles', 'Circles', 'Gameplay'], ['clicksync', 'Clicksync', 'Gameplay'],
-        ['fast-paced', 'Fast-Paced', 'Gameplay'], ['timings', 'Timings', 'Gameplay'],
-        ['chokepoints', 'Chokepoints', 'Gameplay'], ['unbalanced', 'Unbalanced', 'Gameplay'],
-        ['learny', 'Learny', 'Gameplay'], ['memory', 'Memory', 'Gameplay'],
-        ['high-cps', 'High CPS', 'Gameplay'], ['gimmicky', 'Gimmicky', 'Gameplay'],
-        ['flow', 'Flow', 'Gameplay'], ['slow-paced', 'Slow-Paced', 'Gameplay'],
-        ['nerve-control', 'Nerve Control', 'Gameplay'], ['cube', 'Cube', 'Gamemodes'],
-        ['ship', 'Ship', 'Gamemodes'], ['ball', 'Ball', 'Gamemodes'], ['ufo', 'UFO', 'Gamemodes'],
-        ['robot', 'Robot', 'Gamemodes'], ['spider', 'Spider', 'Gamemodes'], ['duals', 'Duals', 'Gamemodes'],
-        ['swing', 'Swing', 'Gamemodes'], ['overall', 'Overall', 'Gameplay']
-    ].map(([id, label, group]) => ({ id, label, group, description: descriptions[id] }));
-    const allowed = new Set(definitions.map(tag => tag.id));
-    const lengths = new Set(['medium', 'long', 'xl', 'xxl']);
-
-    function normalize(values) {
-        if (!Array.isArray(values) || values.length > definitions.length
-            || values.some(id => typeof id !== 'string' || !allowed.has(id))) {
-            throw new Error('Choose skill sets from the available options.');
-        }
-        const selected = new Set(values);
-        if ([...selected].filter(id => lengths.has(id)).length > 1) throw new Error('Choose at most one length tag.');
-        if (selected.has('fast-paced') && selected.has('slow-paced')) throw new Error('Choose either Fast-Paced or Slow-Paced.');
-        return definitions.filter(tag => selected.has(tag.id)).map(tag => tag.id);
-    }
+    const { definitions, normalize } = window.WBDLSkillsets;
+    const lengths = new Set(definitions.filter(tag => tag.group === 'Length').map(tag => tag.id));
 
     function renderPicker(container, selected = []) {
         if (!container) return;
@@ -770,6 +764,74 @@ input:-webkit-autofill:focus {
     submissionSkillsets.renderPicker(document.getElementById('record-skillsets'));
     submissionSkillsets.renderPicker(document.getElementById('verification-skillsets'));
     document.getElementById('verification-skillsets-group').classList.toggle('hidden', isImpossibleList);
+
+    const recordDecisionDiscord = document.getElementById('record-decision-discord');
+    const recordDecisionSprite = document.getElementById('record-decision-sprite');
+    const recordDecisionStatus = document.getElementById('record-decision-status');
+    const linkDiscordMessage = 'Link Discord via account settings first!';
+    let recordDecisionLinked = null;
+
+    function setRecordDecisionChecked(enabled) {
+        recordDecisionDiscord.setAttribute('aria-checked', String(enabled));
+        recordDecisionSprite.src = enabled ? '/assets/GJ_checkOn_001.png' : '/assets/GJ_checkOff_001.png';
+    }
+
+    async function loadRecordDecisionPreference() {
+        if (recordDecisionDiscord.disabled) return;
+        recordDecisionDiscord.disabled = true;
+        recordDecisionStatus.dataset.error = 'false';
+        recordDecisionStatus.textContent = '';
+        try {
+            const res = await fetch('/api/discord/status', { cache: 'no-store' });
+            if (!res.ok) throw new Error('Could not load your Discord notification setting.');
+            const discord = await res.json();
+            recordDecisionLinked = Boolean(discord.linked);
+            setRecordDecisionChecked(recordDecisionLinked && Boolean(discord.recordDecisions));
+        } catch {
+            recordDecisionLinked = null;
+            recordDecisionStatus.dataset.error = 'true';
+            recordDecisionStatus.textContent = 'Could not load your Discord notification setting.';
+        } finally {
+            recordDecisionDiscord.disabled = false;
+        }
+    }
+
+    recordDecisionDiscord.addEventListener('click', async () => {
+        if (recordDecisionLinked === null) await loadRecordDecisionPreference();
+        if (recordDecisionLinked === null) return;
+        if (!recordDecisionLinked) {
+            window.alert(linkDiscordMessage);
+            return;
+        }
+
+        const enabled = recordDecisionDiscord.getAttribute('aria-checked') !== 'true';
+        recordDecisionDiscord.disabled = true;
+        recordDecisionStatus.dataset.error = 'false';
+        recordDecisionStatus.textContent = '';
+        try {
+            const res = await fetch('/api/discord/record-decisions', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled }),
+            });
+            const data = await res.json();
+            if (res.status === 400 && enabled && data.error === 'Link Discord to enable record decision DMs.') {
+                recordDecisionLinked = false;
+                setRecordDecisionChecked(false);
+                recordDecisionStatus.textContent = '';
+                window.alert(linkDiscordMessage);
+                return;
+            }
+            if (!res.ok) throw new Error(data.error || 'Could not save your Discord notification setting.');
+            setRecordDecisionChecked(Boolean(data.enabled));
+            recordDecisionStatus.textContent = '';
+        } catch (err) {
+            recordDecisionStatus.dataset.error = 'true';
+            recordDecisionStatus.textContent = err.message;
+        } finally {
+            recordDecisionDiscord.disabled = false;
+        }
+    });
 
     function setupListLabels() {
         const verifTab = document.getElementById('tab-verif');
@@ -1068,7 +1130,9 @@ input:-webkit-autofill:focus {
     async function openPendingRecords() {
         const modal = document.getElementById('pending-records-modal');
         const list = document.getElementById('pending-record-list');
+        const opening = modal.classList.contains('hidden');
         modal.classList.remove('hidden');
+        if (opening) loadRecordDecisionPreference();
         list.innerHTML = '<p style="color: var(--text-muted);">Loading...</p>';
 
         try {

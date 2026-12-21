@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
     <script src="/list-config.js"></script>
+    <script src="/skillsets.js"></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Panel | WBDL</title>
@@ -358,7 +359,7 @@
     <script src="/nav.js"></script>
     <script src="/icon-renderer.js"></script>
     <script>
-        const skillsetLabels = [{"id":"wave","label":"Wave"},{"id":"medium","label":"Medium"},{"id":"long","label":"Long"},{"id":"xl","label":"XL"},{"id":"xxl","label":"XXL"},{"id":"circles","label":"Circles"},{"id":"clicksync","label":"Clicksync"},{"id":"fast-paced","label":"Fast-Paced"},{"id":"timings","label":"Timings"},{"id":"chokepoints","label":"Chokepoints"},{"id":"unbalanced","label":"Unbalanced"},{"id":"learny","label":"Learny"},{"id":"memory","label":"Memory"},{"id":"high-cps","label":"High CPS"},{"id":"gimmicky","label":"Gimmicky"},{"id":"flow","label":"Flow"},{"id":"slow-paced","label":"Slow-Paced"},{"id":"nerve-control","label":"Nerve Control"},{"id":"cube","label":"Cube"},{"id":"ship","label":"Ship"},{"id":"ball","label":"Ball"},{"id":"ufo","label":"UFO"},{"id":"robot","label":"Robot"},{"id":"spider","label":"Spider"},{"id":"duals","label":"Duals"},{"id":"swing","label":"Swing"},{"id":"overall","label":"Overall"}];
+        const skillsetLabels = window.WBDLSkillsets.definitions;
         let currentUser = null;
         const isImpossibleList = window.WBDLList.id === 'impossible';
         const isChallengeList = window.WBDLList.id === 'challenge';
@@ -719,7 +720,6 @@
 
             container.innerHTML = list.map(v => {
                 const isOwnVerification = currentUser && currentUser.username.toLowerCase() === v.username.toLowerCase();
-                // The owner may approve their own submissions; other admins may not.
                 const canApproveVerification = !isOwnVerification || currentUser?.role === 'owner';
 
                 const reqHTML = isImpossibleList ? '' : `
@@ -799,7 +799,7 @@
                 });
                 const data = await res.json();
                 if (!res.ok) return alert(data.error || 'Verification could not be approved.');
-                alert('Success! Level added.');
+                alert(data.levelCached ? 'Level added and cached.' : 'Level added.');
                 loadVerifications();
                 loadAdminList();
                 return;
@@ -825,7 +825,7 @@
             });
 
             if (verifRes.ok) {
-                alert("Success! Level added.");
+                alert(addedDemon.levelCached ? 'Level added and cached.' : 'Level added.');
                 loadVerifications();
             }
         }
@@ -868,7 +868,8 @@
             });
             
             if (res.ok) {
-                alert("Level added!");
+                const data = await res.json();
+                alert(data.levelCached ? 'Level added and cached.' : 'Level added.');
                 location.reload();
             } else {
                 const data = await res.json();

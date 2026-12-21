@@ -1134,6 +1134,10 @@
                 <span class="modal-value" id="completion-modal-status">N/A</span>
             </div>
             <div class="modal-row">
+                <span class="modal-key">Date Completed</span>
+                <span class="modal-value" id="completion-modal-date">N/A</span>
+            </div>
+            <div class="modal-row">
                 <span class="modal-key">Current placement</span>
                 <span class="modal-value" id="completion-modal-placement">N/A</span>
             </div>
@@ -1945,10 +1949,15 @@
             return `#${num}, ${tier}`;
         }
 
-        function openCompletionModal({ name, placement, status, videoUrl, points, demonUrl, enjoymentRating }) {
+        function openCompletionModal({ name, placement, status, videoUrl, points, demonUrl, enjoymentRating, completionDate }) {
             const overlay = document.getElementById('completion-modal-overlay');
             document.getElementById('completion-modal-title').innerText = name || 'Level';
             document.getElementById('completion-modal-status').innerText = status || 'Unknown';
+            const dateValue = document.getElementById('completion-modal-date');
+            const date = completionDate ? new Date(completionDate) : null;
+            dateValue.innerText = date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(undefined, {
+                month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+            }) : 'N/A';
             document.getElementById('completion-modal-placement').innerText = placement || 'N/A';
             document.getElementById('completion-modal-points').innerText =
                 (points !== undefined && points !== null && points !== '') ? points : 'N/A';
@@ -2035,6 +2044,7 @@
                 videoUrl: record.video_url,
                 points: record.points,
                 enjoymentRating: record.enjoyment_rating,
+                completionDate: record.completion_date,
                 demonUrl: record.demon_id ? `/demon/${record.demon_id}` : ''
             });
         }

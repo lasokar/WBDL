@@ -182,6 +182,7 @@
             color: var(--text-muted);
             font-size: 0.82rem;
         }
+        #banner-settings-title { margin-bottom: 16px; }
 
         .banner-preview-editor {
             margin: 2px 0 14px;
@@ -306,9 +307,16 @@
             text-align: center;
         }
 
+        .level-play-actions {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 18px;
+        }
+
         #play-link {
             display: inline-block;
-            margin-top: 18px;
             padding: 11px 22px;
             background: var(--accent);
             color: #000;
@@ -321,6 +329,26 @@
             background: var(--accent-hover);
         }
 
+        .level-cache-controls {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .level-cache-refresh {
+            padding: 10px 15px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--surface-2);
+            color: var(--text);
+            font: inherit;
+            cursor: pointer;
+        }
+        .level-cache-refresh:hover, .level-cache-refresh:focus-visible { border-color: var(--accent); }
+        .level-cache-refresh:disabled { opacity: .6; cursor: wait; }
+        .level-cache-status { color: var(--text-muted); font-size: .85rem; }
+
         .verifier-row {
             margin: -8px 0 24px;
             display: flex;
@@ -331,6 +359,15 @@
             color: var(--text);
             font-weight: 400;
             font-size: 1.2em;
+        }
+
+        .verifier-label {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            min-width: 0;
+            overflow-wrap: anywhere;
         }
 
         .verifier-row a {
@@ -363,13 +400,91 @@
 
         .record-row {
             display: flex; justify-content: space-between; align-items: center;
-            padding: 15px 18px; background: var(--surface); margin-bottom: 8px; border-radius: var(--radius-sm);
+            padding: 4.5px 18px; min-height: 66px; box-sizing: border-box; background: var(--surface); margin-bottom: 8px; border-radius: var(--radius-sm);
             border: 1px solid var(--border);
+            position: relative;
+        }
+        .record-row:has(.record-history-button) {
+            padding-right: 33px;
         }
         .record-row a { color: var(--text); text-decoration: none; font-weight: 600; }
         .record-row a:hover { color: var(--accent); }
         .record-row .proof { color: var(--text-muted); font-size: 0.9em; }
         .record-row .proof:hover { color: var(--accent); }
+
+        .record-history-button {
+            display: grid;
+            place-items: center;
+            width: 32px;
+            height: 32px;
+            flex-shrink: 0;
+            padding: 0;
+            border: 0;
+            border-radius: var(--radius-sm);
+            background: transparent;
+            cursor: pointer;
+        }
+        .record-row .record-history-button {
+            position: absolute;
+            top: 0;
+            right: 0;
+        }
+        .record-history-button:hover { background: transparent; border: 0; outline: none; box-shadow: none; }
+        .record-history-button:hover img { transform: scale(1.15); }
+        .record-history-button:focus-visible { outline: 2px solid var(--accent); }
+        .record-history-button img { width: 18px; height: 18px; object-fit: contain; transition: transform 0.15s ease; }
+        .record-history-list { display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; }
+        .record-history-list li {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 8px;
+            padding: 9px 12px;
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            background: var(--bg);
+        }
+        .record-history-list small { color: var(--text-muted); }
+        .record-history-list .modal-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px 9px;
+            font-size: 0.8rem;
+            line-height: 1.2;
+            min-height: 0;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text-muted);
+            text-decoration: none;
+            cursor: pointer;
+            font-weight: 700;
+            transition: background 0.15s, border-color 0.15s, color 0.15s;
+        }
+
+        .record-history-list .modal-btn:hover {
+            border-color: var(--border);
+            background: var(--bg);
+            color: var(--text);
+        }
+
+        .record-user-details { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; gap: 3px; line-height: 1.2; }
+        .record-user-name-result { display: flex; align-items: center; gap: 6px; min-width: 0; }
+        .record-user-details .record-date { display: block; margin: 0; line-height: 1.2; }
+
+        .record-result {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 6px;
+            white-space: nowrap;
+        }
+
+        .record-date {
+            color: var(--text-muted);
+            font-size: .8em;
+            font-variant-numeric: tabular-nums;
+        }
 
         .record-user,
         .verifier-user {
@@ -563,6 +678,7 @@
             display: block;
             margin-bottom: 12px;
         }
+        .record-moderation-field[hidden] { display: none; }
 
         .record-moderation-field > span {
             display: block;
@@ -628,6 +744,9 @@
                 gap: 10px;
             }
 
+            .record-user-link span { overflow-wrap: anywhere; }
+            .verifier-row { flex-wrap: wrap; }
+
             .record-row-right {
                 gap: 7px;
             }
@@ -641,12 +760,16 @@
 .skillset-tag { display: inline-flex; align-items: center; padding: 5px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-2); font-size: .8rem; line-height: 1.4; font-weight: 700; }
 .skillset-display { margin: 0 0 30px; text-align: center; }
 .skillset-display[hidden] { display: none !important; }
+#verifier-container:not(:empty) + .skillset-display:not([hidden]) {
+    border-top: none;
+    padding-top: 0;
+}
 .skillset-display .skillset-tags { justify-content: center; }
 .skillset-tag-wrapper { position: relative; display: inline-flex; }
 .skillset-tag { gap: 7px; color: #fff; font-family: inherit; cursor: pointer; filter: brightness(1); transition: filter .2s ease-in-out; }
 .skillset-tag:hover { filter: brightness(1.25); }
 .skillset-tag:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.skillset-percentage { font-size: .72rem; font-variant-numeric: tabular-nums; }
+.skillset-vote-total { font-size: .72rem; font-variant-numeric: tabular-nums; }
 .skillset-bubble { position: absolute; z-index: 20; left: calc(50% + var(--skillset-bubble-shift, 0px)); bottom: calc(100% + 10px); width: 280px; max-width: calc(100vw - 32px); padding: 10px 13px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); text-align: left; font-size: .8rem; line-height: 1.5; font-weight: 400; opacity: 0; visibility: hidden; pointer-events: none; transform: translate(-50%, 6px); transition: opacity .2s ease-in-out, transform .2s ease-in-out, visibility 0s linear .2s; }
 .skillset-bubble::before { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 11px; }
 .skillset-bubble::after { content: ''; position: absolute; left: var(--skillset-bubble-arrow, 50%); top: 100%; transform: translateX(-50%); border: 6px solid transparent; border-bottom-width: 0; border-top-color: var(--surface); }
@@ -660,11 +783,15 @@
 .skillset-settings:hover { filter: brightness(1.2); }
 .skillset-settings:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .skillset-settings:disabled { opacity: .6; cursor: wait; }
-.skillset-vote-dialog { width: min(620px, calc(100% - 32px)); max-height: calc(100vh - 40px); margin: auto; padding: 24px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
-.skillset-vote-dialog::backdrop { background: rgba(0, 0, 0, .72); }
+.level-dialog { box-sizing: border-box; width: min(620px, calc(100% - 32px)); max-height: calc(100vh - 40px); margin: auto; padding: 24px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgba(0, 0, 0, .45); }
+.level-dialog::backdrop { background: rgba(0, 0, 0, .72); }
+.record-history-dialog { width: min(470px, calc(100% - 32px)); padding-top: 10px; }
+.record-history-dialog .skillset-vote-heading { margin-bottom: 8px; }
+.record-history-dialog .skillset-vote-heading form { margin: 0; }
 .skillset-vote-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
 .skillset-vote-heading h2 { margin: 0; font-size: 1.2rem; }
 .skillset-vote-close { flex: 0 0 auto; padding: 2px 5px; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 1.6rem; cursor: pointer; }
+.record-history-dialog .skillset-vote-close:hover { color: #ff4444; }
 .skillset-vote-help { margin: 0 0 18px; color: var(--text-muted); font-size: .85rem; line-height: 1.5; }
 .skillset-vote-group { min-width: 0; margin: 0 0 18px; padding: 0; border: 0; }
 .skillset-vote-group legend { margin-bottom: 8px; color: var(--text-muted); font-size: .85rem; font-weight: 800; }
@@ -685,6 +812,16 @@
     .skillset-tag, .skillset-bubble, .skillset-settings { transition: none; }
 }
 
+        html:has(.record-moderation-overlay.visible, .level-dialog[open]),
+        body:has(.record-moderation-overlay.visible, .level-dialog[open]) {
+            overflow: hidden !important;
+            overscroll-behavior: none;
+        }
+        .record-moderation-modal, .level-dialog {
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+        }
+        .record-moderation-overlay { overscroll-behavior: none; }
 </style>
 </head>
 <body>
@@ -699,6 +836,7 @@
             <div class="level-meta-corner" id="level-meta-corner" style="display:none;">
                 <div id="level-update-text"></div>
                 <div id="level-upload-date-text"></div>
+                <div id="level-verified-date-text"></div>
                 <div id="level-average-enjoyment-text"></div>
                 <div id="level-community-placement-text"></div>
                 <button type="button" id="level-banner-settings-button" class="level-banner-settings-button" onclick="openBannerSettings()" title="Level settings" aria-label="Level settings" hidden>
@@ -710,9 +848,9 @@
                 <p style="margin: 0;">Published by <span id="demon-author" style="color: var(--text);">...</span></p>
                 <span id="level-id-tag">ID: Loading...</span>
             </div>
-            <a id="play-link" href="#" target="_blank">
-                Play Level!
-            </a>
+            <div class="level-play-actions">
+                <a id="play-link" href="#" target="_blank" rel="noopener">Play Level!</a>
+            </div>
         </div>
 
         <div class="video-container" id="video-container"></div>
@@ -756,10 +894,25 @@
         <div class="record-moderation-modal" role="dialog" aria-modal="true" aria-labelledby="banner-settings-title">
             <button type="button" class="record-moderation-close" onclick="closeBannerSettings()" aria-label="Close">&times;</button>
             <h3 id="banner-settings-title">Level Settings</h3>
-            <p class="record-moderation-summary">Change this level's animated banner and list settings. Leave the banner blank to remove it.</p>
+            <label class="record-moderation-field">
+                <span>Level name</span>
+                <input id="level-settings-name" type="text" required>
+            </label>
+            <label class="record-moderation-field">
+                <span>Publisher</span>
+                <input id="level-settings-author" type="text" required>
+            </label>
+            <label class="record-moderation-field">
+                <span>Level ID</span>
+                <input id="level-settings-id" type="text" inputmode="numeric" maxlength="20" required>
+            </label>
+            <label class="record-moderation-field" id="level-settings-showcase-field" hidden>
+                <span>Showcase URL</span>
+                <input id="level-settings-showcase" type="url" autocomplete="off" placeholder="Leave blank to remove">
+            </label>
             <label class="record-moderation-field">
                 <span>Banner URL</span>
-                <input id="banner-video-url" type="url" maxlength="2000" placeholder="https://example.com/banner.mp4" autocomplete="off">
+                <input id="banner-video-url" type="url" maxlength="2000" placeholder="Leave blank to remove" autocomplete="off">
             </label>
             <div id="banner-preview-editor" class="banner-preview-editor" hidden>
                 <div class="banner-preview-title">Start Frame:</div>
@@ -779,6 +932,10 @@
                 <span>Minimum list %</span>
                 <input id="minimum-list-percentage" type="number" min="1" max="100" step="1" inputmode="numeric" placeholder="e.g. 50">
             </label>
+            <div class="level-cache-controls">
+                <button type="button" id="level-cache-refresh" class="level-cache-refresh">Refresh Level</button>
+                <span id="level-cache-status" class="level-cache-status" role="status"></span>
+            </div>
             <div id="banner-settings-message" class="banner-settings-message" aria-live="polite"></div>
             <div class="record-moderation-actions">
                 <button type="button" onclick="closeBannerSettings()">Cancel</button>
@@ -841,7 +998,17 @@
         </div>
     </div>
 
-    <dialog id="skillset-vote-dialog" class="skillset-vote-dialog" aria-labelledby="skillset-vote-title">
+    <dialog id="record-history-dialog" class="level-dialog record-history-dialog" aria-labelledby="record-history-title">
+        <div class="skillset-vote-heading">
+            <h2 id="record-history-title">Progress History</h2>
+            <form method="dialog">
+                <button type="submit" class="skillset-vote-close" aria-label="Close progress history">&times;</button>
+            </form>
+        </div>
+        <ul class="record-history-list" id="record-history-list"></ul>
+    </dialog>
+
+    <dialog id="skillset-vote-dialog" class="level-dialog" aria-labelledby="skillset-vote-title">
         <form id="skillset-vote-form">
             <div class="skillset-vote-heading">
                 <h2 id="skillset-vote-title">Skillsets</h2>
@@ -972,21 +1139,20 @@ const levelSkillsets = (() => {
     function render(container, data) {
         votingData = data;
         const common = (Array.isArray(data.common) ? data.common : [])
-            .filter(tag => /^[a-z][a-z0-9-]*$/.test(String(tag.id || '')))
-            .map(tag => ({
-                ...tag,
-                percentage: Number.isFinite(Number(tag.percentage)) ? Math.max(0, Math.min(100, Math.round(Number(tag.percentage)))) : 0
-            }));
+            .filter(tag => /^[a-z][a-z0-9-]*$/.test(String(tag.id || '')));
         const editable = canEditVote();
         container.hidden = common.length === 0 && !editable;
         if (container.hidden) {
             container.innerHTML = '';
             return;
         }
-        container.innerHTML = `<div class="skillset-tags">${common.map(tag => `<span class="skillset-tag-wrapper">
-                <button type="button" class="skillset-tag" aria-describedby="skillset-description-${tag.id}" aria-expanded="false">${escape(tag.label)}<span class="skillset-percentage">${tag.percentage}%</span></button>
+        container.innerHTML = `<div class="skillset-tags">${common.map(tag => {
+            const votes = Math.max(0, Math.trunc(Number(tag.votes) || 0));
+            return `<span class="skillset-tag-wrapper">
+                <button type="button" class="skillset-tag" aria-describedby="skillset-description-${tag.id}" aria-expanded="false">${escape(tag.label)}<span class="skillset-vote-total" title="${votes} ${votes === 1 ? 'vote' : 'votes'}">${votes}</span></button>
                 <span id="skillset-description-${tag.id}" class="skillset-bubble" role="tooltip">${escape(tag.description || '')}</span>
-            </span>`).join('')}${editable ? `<button type="button" id="skillset-settings-button" class="skillset-settings" aria-label="Edit your skill-set vote" aria-haspopup="dialog" aria-controls="skillset-vote-dialog" title="Edit your skill-set vote" ${saving ? 'disabled' : ''}><img src="/assets/settings-uhd.png" alt=""></button>` : ''}</div>`;
+            </span>`;
+        }).join('')}${editable ? `<button type="button" id="skillset-settings-button" class="skillset-settings" aria-label="Edit your skill-set vote" aria-haspopup="dialog" aria-controls="skillset-vote-dialog" title="Edit your skill-set vote" ${saving ? 'disabled' : ''}><img src="/assets/settings-uhd.png" alt=""></button>` : ''}</div>`;
         container.querySelector('.skillset-settings')?.addEventListener('click', openEditor);
 
         const wrappers = [...container.querySelectorAll('.skillset-tag-wrapper')];
@@ -1078,6 +1244,7 @@ const levelSkillsets = (() => {
         let recordModerationCache = new Map();
         let activeModeratedRecord = null;
         let currentDemonId = null;
+        let currentDemonDetails = null;
         let currentBannerUrl = '';
         let currentBannerImageVersion = '';
         let currentBannerPreviewTime = 0;
@@ -1116,8 +1283,6 @@ const levelSkillsets = (() => {
 
 
         function containEmbedScrollBoundaries() {
-            if (!isEmbedMode) return;
-
             const getScrollElement = () => document.scrollingElement || document.documentElement || document.body;
 
             function isAtTop(el) {
@@ -1128,16 +1293,35 @@ const levelSkillsets = (() => {
                 return Math.ceil(el.scrollTop + el.clientHeight) >= el.scrollHeight;
             }
 
-            window.addEventListener('wheel', (event) => {
+            function containScroll(event, deltaY) {
+                const popup = document.querySelector('.level-dialog[open]') ||
+                    document.querySelector('.record-moderation-overlay.visible .record-moderation-modal');
+                if (popup) {
+                    if (!popup.contains(event.target)) {
+                        if (event.cancelable) event.preventDefault();
+                        return;
+                    }
+                    for (let el = event.target; el instanceof Element; el = el.parentElement) {
+                        if (/(auto|scroll)/.test(getComputedStyle(el).overflowY) &&
+                            el.scrollHeight > el.clientHeight + 1 &&
+                            ((deltaY < 0 && !isAtTop(el)) || (deltaY > 0 && !isAtBottom(el)))) return;
+                        if (el === popup) break;
+                    }
+                    if (deltaY && event.cancelable) event.preventDefault();
+                    return;
+                }
+                if (!isEmbedMode) return;
                 const scroller = getScrollElement();
                 const canScroll = scroller.scrollHeight > scroller.clientHeight + 1;
 
                 if (!canScroll) return;
 
-                if ((event.deltaY < 0 && isAtTop(scroller)) || (event.deltaY > 0 && isAtBottom(scroller))) {
-                    event.preventDefault();
+                if ((deltaY < 0 && isAtTop(scroller)) || (deltaY > 0 && isAtBottom(scroller))) {
+                    if (event.cancelable) event.preventDefault();
                 }
-            }, { passive: false });
+            }
+
+            window.addEventListener('wheel', event => containScroll(event, event.deltaY), { passive: false });
 
             let lastTouchY = 0;
 
@@ -1154,14 +1338,7 @@ const levelSkillsets = (() => {
                 const deltaY = lastTouchY - currentY;
                 lastTouchY = currentY;
 
-                const scroller = getScrollElement();
-                const canScroll = scroller.scrollHeight > scroller.clientHeight + 1;
-
-                if (!canScroll) return;
-
-                if ((deltaY < 0 && isAtTop(scroller)) || (deltaY > 0 && isAtBottom(scroller))) {
-                    event.preventDefault();
-                }
+                if (event.touches.length === 1) containScroll(event, deltaY);
             }, { passive: false });
         }
 
@@ -1742,10 +1919,11 @@ const levelSkillsets = (() => {
             const meta = document.getElementById('level-meta-corner');
             const updateText = document.getElementById('level-update-text');
             const uploadDateText = document.getElementById('level-upload-date-text');
+            const verifiedDateText = document.getElementById('level-verified-date-text');
             const averageEnjoymentText = document.getElementById('level-average-enjoyment-text');
             const communityPlacementText = document.getElementById('level-community-placement-text');
 
-            if (!meta || !updateText || !uploadDateText || !averageEnjoymentText || !communityPlacementText) return;
+            if (!meta || !updateText || !uploadDateText || !verifiedDateText || !averageEnjoymentText || !communityPlacementText) return;
 
             const updateVersion = data.level_update || '';
             const uploadDate = formatEstimatedUploadDate(data.upload_date_estimate);
@@ -1753,10 +1931,15 @@ const levelSkillsets = (() => {
             const communityPlacement = getCommunityPlacement(data.records);
             updateText.innerHTML = updateVersion ? `Level made in ${escapeHtml(updateVersion)}` : '';
             uploadDateText.innerHTML = uploadDate ? `Uploaded: ${escapeHtml(uploadDate)}` : '';
+            const verifier = (Array.isArray(data.records) ? data.records : []).find(record => record.user_id === data.verifier_user_id);
+            const verifiedDate = new Date(data.placed_at || verifier?.created_at || NaN);
+            const displayedVerifiedDate = Number.isNaN(verifiedDate.getTime()) ? 'Date unknown'
+                : verifiedDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+            verifiedDateText.textContent = verifier ? `Verified: ${displayedVerifiedDate}` : '';
             averageEnjoymentText.innerHTML = averageEnjoyment ? `Average enjoyment: ${escapeHtml(averageEnjoyment)}/10` : '';
             communityPlacementText.innerHTML = communityPlacement ? `Community placement: #${escapeHtml(communityPlacement)}` : '';
 
-            meta.style.display = updateVersion || uploadDate || averageEnjoymentText.textContent || communityPlacementText.textContent ? 'block' : 'none';
+            meta.style.display = updateVersion || uploadDate || verifiedDateText.textContent || averageEnjoymentText.textContent || communityPlacementText.textContent ? 'block' : 'none';
         }
 
         function getProfileUrl(username) {
@@ -1986,26 +2169,26 @@ const levelSkillsets = (() => {
             video.load();
         }
 
-        function syncBannerAdminButton() {
+        function canEditLevelSettings() {
+            return Boolean(currentDemonId && canManageRecords && !embedParams.get('date'));
+        }
+
+        function syncLevelStaffButtons() {
             const button = document.getElementById('level-banner-settings-button');
             const meta = document.getElementById('level-meta-corner');
             if (!button || !meta) return;
 
-            const canEditBanner = Boolean(
-                currentDemonId &&
-                !embedParams.get('date') &&
-                ['admin', 'owner'].includes(recordModerationViewerRole)
-            );
-            button.hidden = !canEditBanner;
+            const canEdit = canEditLevelSettings();
+            button.hidden = !canEdit;
 
-            const hasMetaText = ['level-update-text', 'level-upload-date-text', 'level-average-enjoyment-text', 'level-community-placement-text']
+            const hasMetaText = ['level-update-text', 'level-upload-date-text', 'level-verified-date-text', 'level-average-enjoyment-text', 'level-community-placement-text']
                 .some(id => Boolean(document.getElementById(id)?.textContent?.trim()));
-            meta.style.display = hasMetaText || canEditBanner ? 'block' : 'none';
+            meta.style.display = hasMetaText || canEdit ? 'block' : 'none';
         }
 
         async function loadRecordModerationPermissions() {
             if (recordModerationPermissionsLoaded) {
-                syncBannerAdminButton();
+                syncLevelStaffButtons();
                 return;
             }
             recordModerationPermissionsLoaded = true;
@@ -2020,28 +2203,57 @@ const levelSkillsets = (() => {
                 recordModerationViewerRole = '';
             }
 
-            syncBannerAdminButton();
+            syncLevelStaffButtons();
         }
 
+        document.getElementById('level-cache-refresh').addEventListener('click', async event => {
+            const button = event.currentTarget;
+            if (!canEditLevelSettings() || button.disabled) return;
+            const saveButton = document.getElementById('save-banner-button');
+            const status = document.getElementById('level-cache-status');
+            button.disabled = true;
+            saveButton.disabled = true;
+            status.textContent = 'Refreshing level…';
+            try {
+                const res = await fetch(`/api/admin/demons/${currentDemonId}/refresh-level`, { method: 'POST' });
+                if (!res.ok) throw new Error('Level refresh failed.');
+                const data = await res.json();
+                status.textContent = data.message;
+            } catch {
+                status.textContent = '';
+                window.alert('Failed to refresh level');
+            } finally {
+                button.disabled = false;
+                saveButton.disabled = false;
+            }
+        });
+
         function openBannerSettings() {
-            if (!['admin', 'owner'].includes(recordModerationViewerRole) || !currentDemonId) return;
+            if (!canEditLevelSettings()) return;
             const overlay = document.getElementById('banner-settings-overlay');
+            const nameInput = document.getElementById('level-settings-name');
             const input = document.getElementById('banner-video-url');
             const requirementField = document.getElementById('minimum-list-percentage-field');
             const requirementInput = document.getElementById('minimum-list-percentage');
             const message = document.getElementById('banner-settings-message');
+            nameInput.value = currentDemonDetails.name || '';
+            document.getElementById('level-settings-author').value = currentDemonDetails.author || '';
+            document.getElementById('level-settings-id').value = currentDemonDetails.level_id ?? '';
             input.value = currentBannerUrl || '';
             const currentIsImpossibleList = currentDemonListType === 'impossible';
-            if (requirementField) requirementField.hidden = currentIsImpossibleList;
-            if (requirementInput) {
-                requirementInput.disabled = currentIsImpossibleList;
-                requirementInput.value = !currentIsImpossibleList && Number.isFinite(Number(currentRequirement)) ? String(currentRequirement) : '';
-            }
+            document.getElementById('level-settings-showcase-field').hidden = !currentIsImpossibleList;
+            document.getElementById('level-settings-showcase').value = currentIsImpossibleList ? currentDemonDetails.showcase_url || '' : '';
+            requirementField.hidden = currentIsImpossibleList;
+            requirementInput.disabled = currentIsImpossibleList;
+            requirementInput.value = !currentIsImpossibleList && Number.isFinite(Number(currentRequirement)) ? String(currentRequirement) : '';
             message.textContent = '';
+            if (!document.getElementById('level-cache-refresh').disabled) {
+                document.getElementById('level-cache-status').textContent = '';
+            }
             loadBannerSettingsPreview(input.value, currentBannerPreviewTime);
             overlay.classList.add('visible');
             overlay.setAttribute('aria-hidden', 'false');
-            setTimeout(() => input.focus(), 0);
+            nameInput.focus();
         }
 
         function closeBannerSettings() {
@@ -2061,19 +2273,33 @@ const levelSkillsets = (() => {
         }
 
         async function saveBannerSettings() {
-            if (!currentDemonId) return;
+            const saveButton = document.getElementById('save-banner-button');
+            if (!canEditLevelSettings() || saveButton.disabled) return;
+            const refreshButton = document.getElementById('level-cache-refresh');
+            const levelIdInput = document.getElementById('level-settings-id');
             const input = document.getElementById('banner-video-url');
             const requirementInput = document.getElementById('minimum-list-percentage');
             const previewTimeInput = document.getElementById('banner-preview-time');
             const message = document.getElementById('banner-settings-message');
-            const saveButton = document.getElementById('save-banner-button');
+            const name = document.getElementById('level-settings-name').value.trim();
+            const author = document.getElementById('level-settings-author').value.trim();
+            const levelId = levelIdInput.value.trim();
+            const savedLevelId = String(currentDemonDetails.level_id ?? '');
+            const payload = {};
+            if (name !== (currentDemonDetails.name || '')) payload.name = name;
+            if (author !== (currentDemonDetails.author || '')) payload.author = author;
+            if (levelId !== savedLevelId) payload.level_id = levelId;
             const bannerUrl = input.value.trim();
-            const payload = {
-                bannerUrl,
-                previewTime: bannerUrl ? Math.max(0, Number(previewTimeInput.value) || 0) : 0
-            };
+            const previewTime = bannerUrl ? Math.max(0, Number(previewTimeInput.value) || 0) : 0;
+            if (bannerUrl !== currentBannerUrl || previewTime !== currentBannerPreviewTime) {
+                payload.bannerUrl = bannerUrl;
+                payload.previewTime = previewTime;
+            }
 
-            if (currentDemonListType !== 'impossible') {
+            if (currentDemonListType === 'impossible') {
+                const showcase = document.getElementById('level-settings-showcase').value.trim();
+                if (showcase !== (currentDemonDetails.showcase_url || '')) payload.showcase_url = showcase;
+            } else if (requirementInput.value !== String(currentRequirement)) {
                 const requirement = Number(requirementInput.value);
                 if (!Number.isInteger(requirement) || requirement < 1 || requirement > 100) {
                     message.textContent = 'Minimum list % must be a whole number from 1 to 100.';
@@ -2083,7 +2309,9 @@ const levelSkillsets = (() => {
             }
 
             saveButton.disabled = true;
-            message.textContent = 'Saving selected frame...';
+            refreshButton.disabled = true;
+            document.getElementById('level-cache-status').textContent = '';
+            message.textContent = 'Saving level settings…';
 
             try {
                 const response = await fetch(`/api/admin/demons/${currentDemonId}/banner`, {
@@ -2094,17 +2322,42 @@ const levelSkillsets = (() => {
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok) throw new Error(data.error || 'Could not update level settings.');
 
+                currentDemonDetails = { ...currentDemonDetails, ...data };
                 currentBannerUrl = data.banner_url || '';
                 currentBannerImageVersion = String(data.banner_image_updated_at || '');
                 currentBannerPreviewTime = Math.max(0, Number(data.banner_preview_time) || 0);
                 if (currentDemonListType !== 'impossible') currentRequirement = Number(data.requirement);
+                levelIdInput.value = data.level_id ?? '';
+                if (currentDemonListType === 'impossible' && 'showcase_url' in payload) {
+                    currentDemonDetails.showcase_link = data.showcase_url;
+                    document.getElementById('level-settings-showcase').value = data.showcase_url || '';
+                    renderShowcase(data.showcase_url);
+                }
+                renderLevelHeading(currentDemonDetails);
+                renderLevelMeta(currentDemonDetails);
+                syncLevelStaffButtons();
                 syncDemonPageBanner();
-                message.textContent = data.message || 'Level settings updated.';
-                setTimeout(closeBannerSettings, 450);
+                if ('level_id' in payload) {
+                    message.textContent = 'Level ID saved. Refreshing level…';
+                    const status = document.getElementById('level-cache-status');
+                    try {
+                        const refreshResponse = await fetch(`/api/admin/demons/${currentDemonId}/refresh-level`, { method: 'POST' });
+                        const refreshData = await refreshResponse.json().catch(() => ({}));
+                        if (!refreshResponse.ok) throw new Error(refreshData.error || 'Level refresh failed.');
+                        status.textContent = refreshData.message || 'Level refreshed.';
+                        message.textContent = 'Level ID updated and level refreshed.';
+                    } catch (err) {
+                        message.textContent = 'Level ID saved, but refresh failed. Use Refresh Level to retry.';
+                        status.textContent = err.message || 'Level refresh failed.';
+                    }
+                } else {
+                    message.textContent = data.message || 'Level settings updated.';
+                }
             } catch (err) {
                 message.textContent = err.message || 'Could not update level settings.';
             } finally {
                 saveButton.disabled = false;
+                refreshButton.disabled = false;
             }
         }
 
@@ -2124,6 +2377,48 @@ const levelSkillsets = (() => {
                     <img src="/assets/moderatorButton.png" alt="">
                 </button>
             `;
+        }
+
+        function getPastRecords(record) {
+            return (record?.history || []).filter(entry => String(entry.id) !== String(record.id));
+        }
+
+        function getRecordHistoryButton(record) {
+            if (!getPastRecords(record).length) return '';
+            const name = getDisplayName(record) || 'player';
+            return `<button type="button" class="record-history-button" onclick="openRecordHistory(${Number(record.id)})"
+                aria-label="View progress history for ${escapeHtml(name)}" aria-haspopup="dialog"
+                aria-controls="record-history-dialog"><img src="/assets/timeIcon.png" alt=""></button>`;
+        }
+
+        function getRecordVideoLink(videoUrl, button = false) {
+            if (!/^https?:\/\//i.test(String(videoUrl || ''))) return '';
+            return `<a href="${escapeHtml(videoUrl)}" target="_blank" rel="noopener noreferrer" class="${button ? 'modal-btn' : 'proof'}">Watch</a>`;
+        }
+
+        function getRecordDateMarkup(entry) {
+            let date = entry.created_at ? new Date(entry.created_at) : null;
+            if (!date || Number.isNaN(date.getTime())) return '<small class="record-date">Date unknown</small>';
+            const label = date.toLocaleDateString(undefined, {
+                month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+            });
+            return `<time class="record-date" datetime="${date.toISOString().slice(0, 10)}">${label}</time>`;
+        }
+
+        function openRecordHistory(recordId) {
+            const pastRecords = getPastRecords(recordModerationCache.get(recordId));
+            if (!pastRecords.length) return;
+
+            document.getElementById('record-history-list').innerHTML = pastRecords.map(entry => `
+                <li>
+                    <div class="record-result">
+                        <strong>${escapeHtml(entry.percentage)}%</strong>
+                        ${getRecordDateMarkup(entry)}
+                    </div>
+                    ${getRecordVideoLink(entry.video_url, true) || '<small>Video unavailable</small>'}
+                </li>
+            `).join('');
+            document.getElementById('record-history-dialog').showModal();
         }
 
         function openRecordModeration(recordId) {
@@ -2252,6 +2547,18 @@ const levelSkillsets = (() => {
             evt.currentTarget.classList.add("active");
         }
 
+        function renderLevelHeading(level) {
+            const isLegacy = level.position > 150;
+            document.getElementById('demon-name').innerText = isLegacy ? level.name : `#${level.position} - ${level.name}`;
+            document.getElementById('legacy-warning').style.display = isLegacy ? 'block' : 'none';
+            document.getElementById('demon-author').innerText = level.author;
+            document.getElementById('level-id-tag').innerText = `ID: ${level.level_id}`;
+        }
+
+        function renderShowcase(url) {
+            document.getElementById('video-container').innerHTML = url ? getEmbedHtml(url) : '';
+        }
+
         async function loadDemon() {
             const pathSegments = window.location.pathname.split('/');
             const dbKey = pathSegments[pathSegments.length - 1]; 
@@ -2274,6 +2581,7 @@ const levelSkillsets = (() => {
 
             const data = await res.json();
             currentDemonId = Number(data.id) || Number(dbKey) || null;
+            currentDemonDetails = data;
             currentBannerUrl = String(data.banner_url || '');
             currentBannerImageVersion = String(data.banner_image_updated_at || '');
             currentBannerPreviewTime = Math.max(0, Number(data.banner_preview_time) || 0);
@@ -2281,30 +2589,18 @@ const levelSkillsets = (() => {
             currentDemonListType = String(data.list_type || (window.WBDLList.id)).toLowerCase();
             document.body.classList.toggle('impossible-list', currentDemonListType === 'impossible');
             document.body.classList.toggle('challenge-list', currentDemonListType === 'challenge');
-            const requirementField = document.getElementById('minimum-list-percentage-field');
-            if (requirementField) {
-                if (currentDemonListType === 'impossible') requirementField.remove();
-                else requirementField.hidden = false;
-            }
             syncDemonPageBanner();
             document.getElementById('not-found-content').style.display = 'none';
             document.getElementById('main-content').style.display = 'block';
 
-            const isLegacy = data.position > 150;
-            document.getElementById('demon-name').innerText = isLegacy ? data.name : `#${data.position} - ${data.name}`;
-            document.getElementById('legacy-warning').style.display = isLegacy ? 'block' : 'none';
-            document.getElementById('demon-author').innerText = data.author;
-            document.getElementById('level-id-tag').innerText = `ID: ${data.level_id}`;
+            renderLevelHeading(data);
             renderLevelMeta(data);
             levelSkillsets.load(data.id, Boolean(timeMachineDate || data.time_machine_snapshot));
-            syncBannerAdminButton();
+            syncLevelStaffButtons();
 
-            document.getElementById('play-link').href = `https://web-dashers.github.io/?id=${data.level_id}`;
+            document.getElementById('play-link').href = `https://web-dashers.github.io/?wbdl=${encodeURIComponent(data.id)}`;
 
-            if (data.showcase_link) {
-                const videoContainer = document.getElementById('video-container');
-                videoContainer.innerHTML = getEmbedHtml(data.showcase_link);
-            }
+            renderShowcase(data.showcase_link);
 
             await loadRecordModerationPermissions();
 
@@ -2320,39 +2616,47 @@ const levelSkillsets = (() => {
             if (records.length === 0) {
                 list.innerHTML = "<p style='color:#666; padding: 15px;'>No records yet.</p>";
             } else {
-                let normalRecords = records;
-
-                if (!isImpossibleList) {
-                    const verifier = records[0];
-                    normalRecords = records.slice(1);
-
+                const verifier = records.find(record => record.user_id === data.verifier_user_id);
+                if (verifier) {
                     const verifierDisplayName = getDisplayName(verifier) || verifier.username;
+                    const historyButton = getRecordHistoryButton(verifier);
 
                     verifierContainer.innerHTML = `
                         <div class="verifier-row">
-                            <span>Verifier: <a href="${getProfileUrl(verifier.username)}">${escapeHtml(verifierDisplayName)}</a></span>
+                            <div class="verifier-label">
+                                <span>Verifier: <a href="${getProfileUrl(verifier.username)}">${escapeHtml(verifierDisplayName)}</a></span>
+                            </div>
+                            ${historyButton ? `<span class="record-row-right">${historyButton}${getRecordVideoLink(verifier.video_url)}</span>` : ''}
                             ${getRecordModerationButton(verifier)}
                         </div>
                     `;
                 }
 
+                const normalRecords = records.filter(record => record !== verifier);
                 const recordsHtml = normalRecords.map((r, idx) => {
                     let percentageColor = "";
-                    if (r.percentage === 100) {
+                    if (Number(r.percentage) === 100) {
                         percentageColor = isImpossibleList ? "#ff4444" : "#00e676";
                     } else {
                         percentageColor = isImpossibleList ? "#ff6666" : "#ffaa00";
                     }
 
+                    const historyButton = getRecordHistoryButton(r);
                     return `
                         <div class="record-row">
                             <span class="record-user">
                                 <span class="record-user-icon" id="record-user-icon-${idx}" aria-hidden="true"></span>
-                                ${getUserNameLink(r)}
-                                <span style="color:${percentageColor}"> - ${escapeHtml(r.percentage)}%</span>
+                                <span class="record-user-details">
+                                    <span class="record-user-name-result">
+                                        ${getUserNameLink(r)}
+                                        <span class="record-result"><span style="color:${percentageColor}"> - ${escapeHtml(r.percentage)}%</span></span>
+                                    </span>
+                                    ${getRecordDateMarkup(r)}
+                                </span>
                             </span>
                             <span class="record-row-right">
-                                <a href="${escapeHtml(r.video_url)}" target="_blank" class="proof">Watch</a>
+                                ${historyButton}
+                                ${getRecordVideoLink(r.video_url)}
                                 ${getRecordModerationButton(r)}
                             </span>
                         </div>
@@ -2366,13 +2670,12 @@ const levelSkillsets = (() => {
                 });
             }
 
-            loadHistory(dbKey);
+            loadHistory(dbKey, timeMachineDate);
         }
 
         function getEmbedHtml(url) {
-            if (!url) return `<p style="color:var(--text-muted); text-align:center; padding: 40px 0;">No video documentation available.</p>`;
-
-            const ytRegex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/ ]{11})/;
+            if (!/^https?:\/\//i.test(String(url || ''))) return '';
+            const ytRegex = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([A-Za-z0-9_-]{11})/;
             const ytMatch = url.match(ytRegex);
 
             if (ytMatch) {
@@ -2382,16 +2685,17 @@ const levelSkillsets = (() => {
 
             return `
                 <video controls playsinline style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain;">
-                    <source src="${url}" type="video/mp4">
-                    <source src="${url}" type="video/webm">
+                    <source src="${escapeHtml(url)}" type="video/mp4">
+                    <source src="${escapeHtml(url)}" type="video/webm">
                     Your browser does not support the video tag.
                 </video>
             `;
         }
 
-        async function loadHistory(id) {
+        async function loadHistory(id, timeMachineDate = '') {
             try {
-                const res = await fetch(`/api/demons/${id}/history`);
+                const query = timeMachineDate ? `?date=${encodeURIComponent(timeMachineDate)}` : '';
+                const res = await fetch(`/api/demons/${id}/history${query}`);
                 const history = await res.json();
                 const historyList = document.getElementById('history-list');
 
@@ -2420,7 +2724,7 @@ const levelSkillsets = (() => {
 
                 historyList.innerHTML = visibleHistory.map(log => {
                     const date = new Date(log.created_at).toLocaleDateString(undefined, {
-                        month: 'short', day: 'numeric', year: 'numeric'
+                        month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
                     });
 
                     let changeStr = "-";

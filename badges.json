@@ -68,6 +68,22 @@
       "scope": "list"
     },
     {
+      "id": "first-victor",
+      "scope": "list",
+      "requirement": {
+        "type": "first_victor_levels"
+      },
+      "tiers": [
+        {
+          "id": 1,
+          "name": "First Victor",
+          "description": "This badge is earned by being the first player to complete a list level.",
+          "threshold": 1,
+          "iconPath": "/assets/badges/badge-17.png"
+        }
+      ]
+    },
+    {
       "id": "top-level-completion",
       "requirement": {
         "type": "top_level_completion"
