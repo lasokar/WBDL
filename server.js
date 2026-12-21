@@ -76,15 +76,15 @@ const levelDataPath = '/api/demons/:id/level-data';
 app.options(levelDataPath, cors());
 app.get(levelDataPath, cors(), async (req, res) => {
     const demonId = readDemonId(req.params.id);
-    if (!demonId) return res.status(400).json({ error: 'Invalid WBDL level ID.' });
+    if (!demonId) return res.status(400).json({ error: 'Invalid demon ID.' });
 
     try {
         const level = await levelCache.getCachedLevel(demonId);
-        if (!level) return res.status(404).json({ error: 'WBDL level not found.' });
-        const cachedData = level.responseGzip || level.levelString;
+        if (!level) return res.status(404).json({ error: 'Level not found.' });
+        const cachedData = level.levelData;
         if (!cachedData) {
             res.set('Cache-Control', 'no-store');
-            return res.status(503).json({ error: 'This WBDL level has no cached copy yet.' });
+            return res.status(503).json({ error: 'This level has not been saved yet. Contact a list Admin so they can refresh it.' });
         }
 
         res.set('Cache-Control', 'public, max-age=0, must-revalidate');
@@ -100,9 +100,9 @@ app.get(levelDataPath, cors(), async (req, res) => {
         }
         await pipeline(Readable.from(chunks()), res);
     } catch (err) {
-        console.error('Cached level read failed:', err);
+        console.error('Level read failed:', err);
         if (!res.headersSent && !res.destroyed) {
-            return res.status(500).json({ error: 'Could not load the cached level.' });
+            return res.status(500).json({ error: 'Could not load the level.' });
         }
     }
 });
