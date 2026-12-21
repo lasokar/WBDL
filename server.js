@@ -4316,19 +4316,16 @@ function createLevelCache(db) {
 
     async function getCachedLevel(demonId) {
         const { rows } = await db.query(`
-            SELECT id, name, author, level_id, level_string
+            SELECT position, list_type, level_string
             FROM demons WHERE id = $1
         `, [demonId]);
         const row = rows[0];
         if (!row) return null;
-        const cachedData = row.level_string || '';
-        const cachedLevel = { levelData: cachedData }
 
         return {
-            levelId: normalizeLevelId(row.level_id),
-            name: row.name,
-            author: row.author,
-            ...cachedLevel,
+            position: row.position,
+            listType: row.list_type,
+            levelData: row.level_string || '',
         };
     }
 
