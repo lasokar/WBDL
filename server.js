@@ -4288,10 +4288,9 @@ function createLevelCache(db) {
         const row = rows[0];
         if (!row) return null;
         const cachedData = row.level_string || '';
-        const cachedLevel = { responseGzip: cachedData }
+        const cachedLevel = { levelData: cachedData }
 
         return {
-            demonId: row.id,
             levelId: normalizeLevelId(row.level_id),
             name: row.name,
             author: row.author,
