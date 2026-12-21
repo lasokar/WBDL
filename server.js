@@ -72,9 +72,47 @@ function readDemonId(value) {
     return /^[1-9]\d*$/.test(String(value)) && id <= 2147483647 ? id : null;
 }
 
+const webDashersOrigins = new Set(['https://web-dashers.github.io', 'https://webdashers.dev']);
+const corsSiteOrigin = 'webdemonlist.org'
+const isVercelDeployment = process.env.VERCEL === '1' && process.env.VERCEL_ENV !== 'development';
+const apiCors = cors({ origin: true, credentials: true });
+
+function parseUrl(value) {
+    try {
+        return new URL(value);
+    } catch {
+        return null;
+    }
+}
+
+function matchesSiteOrigin(origin, site) {
+    return origin.protocol === site.protocol && origin.port === site.port && (origin.hostname === site.hostname || origin.hostname.endsWith(`.${site.hostname}`));
+}
+
+function isAllowedApiOrigin(req, value) {
+    if (webDashersOrigins.has(value)) return true;
+    const origin = parseUrl(value);
+    if (!origin || origin.origin !== value || !['https:', 'http:'].includes(origin.protocol)) return false;
+    if (matchesSiteOrigin(origin, corsSiteOrigin)) return true;
+    const host = req.get('Host');
+    if (!host) return false;
+    const protocol = isVercelDeployment ? 'https' : req.protocol;
+    const requestSite = parseUrl(`${protocol}://${host}`);
+    return requestSite !== null && matchesSiteOrigin(origin, requestSite);
+}
+
+app.use('/api', (req, res, next) => {
+    res.vary('Origin');
+    const origin = req.get('Origin');
+    if (origin === undefined) return next();
+    if (!isAllowedApiOrigin(req, origin)) {
+        return res.status(403).json({ error: 'Request origin is not allowed.' });
+    }
+    return apiCors(req, res, next);
+});
+
 const levelDataPath = '/api/demons/:id/level-data';
-app.options(levelDataPath, cors());
-app.get(levelDataPath, cors(), async (req, res) => {
+app.get(levelDataPath, async (req, res) => {
     const demonId = readDemonId(req.params.id);
     if (!demonId) return res.status(400).json({ error: 'Invalid demon ID.' });
 
@@ -107,10 +145,6 @@ app.get(levelDataPath, cors(), async (req, res) => {
     }
 });
 
-app.use(cors({
-    origin: ['https://webdemonlist.org', 'https://impossible.webdemonlist.org', 'https://challenge.webdemonlist.org'],
-    credentials: true
-}));
 app.use(express.json());
 app.use((req, res, next) => {
     req.currentList = lists.fromHost(req.headers.host);
