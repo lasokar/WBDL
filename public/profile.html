@@ -176,6 +176,22 @@
             z-index: 5;
         }
 
+        .profile-location {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 6px;
+            overflow-wrap: anywhere;
+        }
+
+        .profile-country-flag {
+            display: block;
+            width: 1.6em;
+            height: 1em;
+            flex-shrink: 0;
+            object-fit: contain;
+        }
+
         .profile-socials {
             position: absolute;
             right: 16px;
@@ -1187,6 +1203,7 @@
     </div>
 
     <script src="/nav.js"></script>
+    <script src="/countries.js"></script>
     <script>
         const isImpossibleList = window.WBDLList.id === 'impossible';
 
@@ -1789,6 +1806,11 @@
             </span>`;
         }
 
+        const countryCodes = new Map(Object.entries(countries).flatMap(([code, name]) => [
+            [name.toLowerCase(), code],
+            [code, code],
+        ]));
+
         function renderProfileExtras(data) {
             const meta = document.getElementById('profile-meta');
             const bio = document.getElementById('profile-bio');
@@ -1796,9 +1818,33 @@
             const socials = document.getElementById('profile-socials');
 
             const bioText = String(data.bio || '').trim();
+            const pronouns = String(data.pronouns || '').trim();
+            const country = String(data.country || '').trim();
             const detailLines = [];
-            if (String(data.pronouns || '').trim()) detailLines.push(`Pronouns: ${String(data.pronouns).trim()}`);
-            if (String(data.country || '').trim()) detailLines.push(`Location: ${String(data.country).trim()}`);
+            if (pronouns) {
+                const line = document.createElement('div');
+                line.textContent = `Pronouns: ${pronouns}`;
+                detailLines.push(line);
+            }
+            if (country) {
+                const line = document.createElement('div');
+                line.className = 'profile-location';
+                const locationText = document.createElement('span');
+                locationText.textContent = `Location: ${country}`;
+                line.append(locationText);
+
+                const code = countryCodes.get(country.toLowerCase());
+                if (code) {
+                    const flag = document.createElement('img');
+                    flag.className = 'profile-country-flag';
+                    flag.alt = '';
+                    flag.referrerPolicy = 'no-referrer';
+                    flag.addEventListener('error', () => flag.remove(), { once: true });
+                    flag.src = `https://flagcdn.com/w320/${code}.png`;
+                    line.append(flag);
+                }
+                detailLines.push(line);
+            }
 
             const socialLinks = data.socialLinks || {};
             const socialParts = [];
@@ -1840,7 +1886,7 @@
 
             bio.innerText = bioText;
             bio.style.display = bioText ? 'block' : 'none';
-            details.innerText = detailLines.join('\n');
+            details.replaceChildren(...detailLines);
 
             socials.innerHTML = socialParts.join('');
             details.style.display = detailLines.length ? 'block' : 'none';
